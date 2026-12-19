@@ -1,30 +1,67 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'package:frontend/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/app.dart';
+import 'package:frontend/app_router.dart';
+import 'package:frontend/core/widgets/app_button.dart';
+import 'package:frontend/core/widgets/event_card.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('App opens and student navigation changes route', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const App());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Home'), findsWidgets);
+    await tester.tap(find.text('Events').last);
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('Events'), findsWidgets);
+    expect(find.text('Your events content will appear here.'), findsOneWidget);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('AppButton calls its handler', (WidgetTester tester) async {
+    var pressed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppButton(label: 'Join event', onPressed: () => pressed = true),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Join event'));
+    expect(pressed, isTrue);
+  });
+
+  testWidgets('EventCard renders each supported variant', (
+    WidgetTester tester,
+  ) async {
+    for (final variant in EventCardVariant.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EventCard(title: 'Campus meetup', variant: variant),
+          ),
+        ),
+      );
+
+      expect(find.text('Campus meetup'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  test('AppRouter exposes student and club navigation routes', () {
+    expect(
+      AppRouter.onGenerateRoute(
+        const RouteSettings(name: AppRouter.eventsRoute),
+      ),
+      isNotNull,
+    );
+    expect(
+      AppRouter.onGenerateRoute(
+        const RouteSettings(name: AppRouter.clubScanRoute),
+      ),
+      isNotNull,
+    );
   });
 }
