@@ -1,5 +1,5 @@
 
-from database import get_db_connection
+from app.database import get_db_connection
 
 try:
     connection = get_db_connection()

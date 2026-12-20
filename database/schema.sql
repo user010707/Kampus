@@ -13,16 +13,27 @@ CREATE TABLE users (
     email VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role ENUM('student', 'club_representative') NOT NULL,
+    student_id VARCHAR(20) UNIQUE NULL,
     FOREIGN KEY (university_id) REFERENCES universities(university_id)
+);
+
+CREATE TABLE categories (
+    category_id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE clubs (
     club_id INT AUTO_INCREMENT PRIMARY KEY,
     university_id INT NOT NULL,
+    category_id INT NULL,
     name VARCHAR(100) NOT NULL,
     description TEXT,
+    contact_email VARCHAR(100) NULL,
+    social_link VARCHAR(150) NULL,
+    founded_year INT NULL,
     approval_status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
-    FOREIGN KEY (university_id) REFERENCES universities(university_id)
+    FOREIGN KEY (university_id) REFERENCES universities(university_id),
+    FOREIGN KEY (category_id) REFERENCES categories(category_id)
 );
 
 CREATE TABLE club_members (
@@ -32,11 +43,6 @@ CREATE TABLE club_members (
     PRIMARY KEY (club_id, user_id),
     FOREIGN KEY (club_id) REFERENCES clubs(club_id),
     FOREIGN KEY (user_id) REFERENCES users(user_id)
-);
-
-CREATE TABLE categories (
-    category_id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE events (
