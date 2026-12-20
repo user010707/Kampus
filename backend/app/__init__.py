@@ -23,6 +23,10 @@ def create_app():
     from app.routes.clubs import clubs_bp
     app.register_blueprint(clubs_bp, url_prefix="/api")
 
+    # Managing events
+    from app.routes.events import events_bp
+    app.register_blueprint(events_bp, url_prefix="/api")
+
     # Member 1: authentication, profile and settings
     from app.routes.auth import auth_bp
     from app.routes.profile import profile_bp
