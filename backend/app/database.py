@@ -1,5 +1,7 @@
+from contextlib import contextmanager
+
 import mysql.connector
-from app.database import get_db_connection
+
 from config import Config
 
 
@@ -30,14 +32,26 @@ def query(sql, params=None, one=False):
 
 def execute(sql, params=None):
     """Run INSERT/UPDATE/DELETE. Returns the last inserted id."""
+    with transaction() as cursor:
+        cursor.execute(sql, params or ())
+        return cursor.lastrowid
+
+
+@contextmanager
+def transaction():
+    """Run several statements that must all succeed or all be undone.
+
+        with transaction() as cursor:
+            cursor.execute("INSERT ...", (...))
+            cursor.execute("UPDATE ...", (...))
+
+    Commits at the end of the block. Any exception rolls everything back.
+    """
     connection = get_db_connection()
     try:
-        cursor = connection.cursor()
-        cursor.execute(sql, params or ())
+        cursor = connection.cursor(dictionary=True, buffered=True)
+        yield cursor
         connection.commit()
-        last_id = cursor.lastrowid
-        cursor.close()
-        return last_id
     except Exception:
         connection.rollback()
         raise
