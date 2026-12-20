@@ -1,7 +1,9 @@
 
-import mysql.connector
-from config import Config
 from contextlib import contextmanager
+
+import mysql.connector
+
+from config import Config
 
 
 def get_db_connection():
@@ -16,6 +18,7 @@ def get_db_connection():
 
 def query(sql, params=None, one=False):
     connection = get_db_connection()
+
     try:
         cursor = connection.cursor(dictionary=True)
         cursor.execute(sql, params or ())
@@ -26,37 +29,33 @@ def query(sql, params=None, one=False):
             return rows[0] if rows else None
 
         return rows
+
     finally:
         connection.close()
 
 
 def execute(sql, params=None):
-    connection = get_db_connection()
-    try:
-        cursor = connection.cursor()
+    with transaction() as cursor:
         cursor.execute(sql, params or ())
-        connection.commit()
-        last_id = cursor.lastrowid
-        cursor.close()
-        return last_id
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
+        return cursor.lastrowid
 
 
 @contextmanager
 def transaction():
     connection = get_db_connection()
-    cursor = connection.cursor(dictionary=True)
+    cursor = None
 
     try:
+        cursor = connection.cursor(dictionary=True, buffered=True)
         yield cursor
         connection.commit()
+
     except Exception:
         connection.rollback()
         raise
+
     finally:
-        cursor.close()
+        if cursor is not None:
+            cursor.close()
+
         connection.close()
