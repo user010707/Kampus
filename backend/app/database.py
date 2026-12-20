@@ -1,6 +1,7 @@
+
 import mysql.connector
-from app.database import get_db_connection
 from config import Config
+from contextlib import contextmanager
 
 
 def get_db_connection():
@@ -14,22 +15,22 @@ def get_db_connection():
 
 
 def query(sql, params=None, one=False):
-    """Run a SELECT. Returns a list of dicts, or one dict/None if one=True."""
     connection = get_db_connection()
     try:
         cursor = connection.cursor(dictionary=True)
         cursor.execute(sql, params or ())
         rows = cursor.fetchall()
         cursor.close()
+
         if one:
             return rows[0] if rows else None
+
         return rows
     finally:
         connection.close()
 
 
 def execute(sql, params=None):
-    """Run INSERT/UPDATE/DELETE. Returns the last inserted id."""
     connection = get_db_connection()
     try:
         cursor = connection.cursor()
@@ -42,4 +43,20 @@ def execute(sql, params=None):
         connection.rollback()
         raise
     finally:
+        connection.close()
+
+
+@contextmanager
+def transaction():
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        yield cursor
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        cursor.close()
         connection.close()
