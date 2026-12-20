@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'app_router.dart';
-import 'core/theme/app_theme.dart';
+import 'routes.dart';
+import 'theme/app_theme.dart';
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -10,10 +10,10 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Campusly',
-      theme: AppTheme.light,
-      home: AppRouter.home,
-      onGenerateRoute: AppRouter.onGenerateRoute,
-      onUnknownRoute: AppRouter.onUnknownRoute,
+      debugShowCheckedModeBanner: false,
+      theme: appTheme,
+      initialRoute: Routes.splash,
+      routes: appRoutes,
     );
   }
 }
