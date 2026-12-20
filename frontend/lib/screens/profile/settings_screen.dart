@@ -1,11 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/auth_mock.dart';
+import '../../services/api_client.dart';
+import '../../services/profile_api.dart';
+import '../../services/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 import 'profile_screen.dart';
 
-/// Page 19. Only Log out and the Event reminders switch do something.
+/// Page 19. The Event reminders switch is saved with
+/// `PUT /profile/preferences`. Log out forgets the token. The other rows
+/// have no design yet.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -14,7 +20,44 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _reminders = AuthMock.eventRemindersOn;
+  // Everything is on until the user changes it (Docs/API.md, endpoint 10).
+  bool _reminders = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await ProfileApi.preferences();
+      if (mounted) setState(() => _reminders = prefs.eventReminders);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _toggleReminders() async {
+    final wanted = !_reminders;
+    setState(() => _reminders = wanted);
+    try {
+      final prefs = await ProfileApi.updatePreferences({
+        'event_reminders': wanted,
+      });
+      if (mounted) setState(() => _reminders = prefs.eventReminders);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _reminders = !wanted);
+      showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _logOut() async {
+    await Session.clear();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,10 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: _Toggle(
-                    on: _reminders,
-                    onTap: () => setState(() => _reminders = !_reminders),
-                  ),
+                  child: _Toggle(on: _reminders, onTap: _toggleReminders),
                 ),
               ],
             ),
@@ -128,11 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             iconWidth: 20,
             iconHeight: 19,
             label: AuthMock.logOut,
-            onTap: () => Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/login',
-              (_) => false,
-            ),
+            onTap: _logOut,
           ),
           const SizedBox(height: 17),
           const Center(

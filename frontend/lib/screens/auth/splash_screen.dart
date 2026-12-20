@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/auth_mock.dart';
+import '../../services/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 
-/// Page 2. Opens Onboarding after 2 seconds.
+/// Page 2. After 2 seconds opens Onboarding, or the home screen when a
+/// login is saved on the device.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -22,7 +24,12 @@ class _SplashScreenState extends State<SplashScreen> {
   void initState() {
     super.initState();
     _timer = Timer(const Duration(seconds: 2), () {
-      if (mounted) Navigator.pushReplacementNamed(context, '/onboarding');
+      if (!mounted) return;
+      final user = Session.user.value;
+      Navigator.pushReplacementNamed(
+        context,
+        user == null ? '/onboarding' : Session.homeRoute(user),
+      );
     });
   }
 

@@ -1,5 +1,5 @@
-// Text and numbers shown on the authentication, profile and settings screens.
-// Replace with API data later.
+// Fixed text of the authentication, profile and settings screens.
+// The user's own data comes from the API (lib/services).
 
 abstract final class AuthMock {
   // Splash (page 2)
@@ -31,13 +31,11 @@ abstract final class AuthMock {
   static const loginBannerTitle = 'Made for your university community';
   static const loginBannerBody = 'Use your university email to get connected.';
 
-  /// Emails starting with this open the club side after log in.
-  static const clubEmailPrefix = 'club';
-
   // Sign-up (pages 5 and 6)
   static const signupTabs = ['Student', 'Club representative'];
   static const studentTitle = 'Find your campus\ncommunity';
-  static const studentSubtitle = 'A few details, a whole world of possibilities.';
+  static const studentSubtitle =
+      'A few details, a whole world of possibilities.';
   static const clubTitle = 'Bring your club together';
   static const clubSubtitle =
       'Create a representative account to host great\nevents.';
@@ -47,7 +45,6 @@ abstract final class AuthMock {
   static const studentIdHint = 'e.g. 202601248';
   static const universityLabel = 'University';
   static const universityHint = 'Select your university';
-  static const universities = ['Northbridge University'];
   static const clubNameLabel = 'Club name';
   static const clubNameHint = 'e.g. Innovation Society';
   static const roleLabel = 'Your role';
@@ -55,7 +52,8 @@ abstract final class AuthMock {
   static const roles = ['President', 'Vice president', 'Event coordinator'];
   static const newPasswordHint = 'Create a strong password';
   static const passwordRule = 'Use at least 8 characters, with a number.';
-  static const clubReviewNote = 'Club accounts are reviewed by your university.';
+  static const clubReviewNote =
+      'Club accounts are reviewed by your university.';
   static const createStudentAccount = 'Create student account';
   static const requestClubAccount = 'Request club account';
   static const terms =
@@ -75,23 +73,15 @@ abstract final class AuthMock {
   // Profile (page 18)
   static const profileTitle = 'My profile';
   static const edit = 'Edit';
-  static const name = 'Alex Morgan';
-  static const email = 'alex.morgan@northbridge.edu';
-  static const universityLine = 'Northbridge University · Class of 2028';
-  static const roleChip = 'Student';
-  static const attended = '8';
-  static const upcoming = '3';
-  static const following = '4';
+  static const roleStudent = 'Student';
+  static const roleClub = 'Club representative';
   static const attendedLabel = 'Attended';
   static const upcomingLabel = 'Upcoming';
   static const followingLabel = 'Following';
   static const essentials = 'Your campus essentials';
   static const myEvents = 'My events';
-  static const myEventsValue = '3 upcoming';
   static const savedEvents = 'Saved events';
-  static const savedEventsValue = '6 saved';
   static const followingClubs = 'Following clubs';
-  static const followingClubsValue = '4 clubs';
   static const settings = 'Settings';
   static const profileFooter = 'Campusly · Made for campus life';
 
@@ -103,7 +93,6 @@ abstract final class AuthMock {
   static const preferences = 'Preferences';
   static const eventReminders = 'Event reminders';
   static const eventRemindersBody = 'A heads-up before your next event';
-  static const eventRemindersOn = true;
   static const notificationPreferences = 'Notification preferences';
   static const support = 'Support';
   static const helpSupport = 'Help & support';

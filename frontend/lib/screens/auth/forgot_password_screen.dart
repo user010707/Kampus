@@ -1,13 +1,44 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/auth_mock.dart';
+import '../../services/api_client.dart';
+import '../../services/auth_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 import 'login_screen.dart';
 
-/// Page 7. Send reset link does nothing yet.
-class ForgotPasswordScreen extends StatelessWidget {
+/// Page 7. Send reset link calls `POST /auth/forgot-password`. While
+/// developing, the server prints the link in the Flask console.
+class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _email = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final message = await AuthApi.forgotPassword(_email.text.trim());
+      if (mounted) showMessage(context, message, error: false);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,13 +84,14 @@ class ForgotPasswordScreen extends StatelessWidget {
             lineHeight: 20,
           ),
           const SizedBox(height: 21.5),
-          const AppTextField(
+          AppTextField(
             label: AuthMock.emailLabel,
             hint: AuthMock.emailHint,
+            controller: _email,
             keyboardType: TextInputType.emailAddress,
           ),
           const SizedBox(height: 20),
-          AppButton(AuthMock.sendResetLink, onPressed: () {}),
+          AppButton(AuthMock.sendResetLink, onPressed: _send),
           const SizedBox(height: 20),
           AppButton(
             AuthMock.backToLogin,

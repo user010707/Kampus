@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/auth_mock.dart';
+import '../../services/api_client.dart';
+import '../../services/auth_api.dart';
+import '../../services/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 
 /// The 23 x 19 arrow used on the log in, sign-up and forgot password pages.
 class AuthBackArrow extends StatelessWidget {
@@ -26,7 +30,8 @@ class AuthBackArrow extends StatelessWidget {
   }
 }
 
-/// Page 4. Emails starting with "club" open the Club dashboard.
+/// Page 4. Logs in with `POST /auth/login`. Representatives go to the club
+/// dashboard, students to Discover.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -36,20 +41,33 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
+  final _password = TextEditingController();
   bool _hidden = true;
+  bool _busy = false;
 
   @override
   void dispose() {
     _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  void _logIn() {
-    final email = _email.text.trim().toLowerCase();
-    final route = email.startsWith(AuthMock.clubEmailPrefix)
-        ? '/club/overview'
-        : '/discover';
-    Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
+  Future<void> _logIn() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final user = await AuthApi.login(_email.text.trim(), _password.text);
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        Session.homeRoute(user),
+        (_) => false,
+      );
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -90,6 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
           AppTextField(
             label: AuthMock.passwordLabel,
             hint: AuthMock.passwordHint,
+            controller: _password,
             obscure: _hidden,
             suffix: GestureDetector(
               behavior: HitTestBehavior.opaque,

@@ -512,6 +512,8 @@ class _AppDropdownState extends State<AppDropdown> {
   }
 
   Future<void> _open(BuildContext boxContext) async {
+    // Nothing to pick yet, e.g. while the list is still loading.
+    if (widget.options.isEmpty) return;
     final box = boxContext.findRenderObject()! as RenderBox;
     final overlay =
         Overlay.of(boxContext).context.findRenderObject()! as RenderBox;

@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/auth_mock.dart';
+import '../../data/models/user.dart';
+import '../../services/api_client.dart';
+import '../../services/profile_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 
 /// The 49 px white row with a purple icon, a label, an optional grey value
 /// and a chevron. Used on Profile and Settings.
@@ -77,12 +81,44 @@ class MenuRow extends StatelessWidget {
   }
 }
 
-/// Page 18. The Profile tab.
-class ProfileScreen extends StatelessWidget {
+/// Page 18. The Profile tab, filled from `GET /profile`.
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  Profile? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final profile = await ProfileApi.profile();
+      if (mounted) setState(() => _profile = profile);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  static String _count(int n, String one, String many) =>
+      '$n ${n == 1 ? one : many}';
+
+  @override
   Widget build(BuildContext context) {
+    final p = _profile;
+    // Until the answer arrives the page keeps its shape with empty values.
+    final roleLabel = p == null
+        ? ''
+        : p.role == 'student'
+        ? AuthMock.roleStudent
+        : AuthMock.roleClub;
     return AppPage(
       title: AuthMock.profileTitle,
       trailing: AppHeaderAction(AuthMock.edit, onTap: () {}),
@@ -97,8 +133,8 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AppText(
-                  AuthMock.name,
+                AppText(
+                  p?.fullName ?? '',
                   27,
                   FontWeight.w700,
                   AppColors.text,
@@ -106,8 +142,8 @@ class ProfileScreen extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 11.33),
-                const AppText(
-                  AuthMock.email,
+                AppText(
+                  p?.email ?? '',
                   12,
                   FontWeight.w400,
                   AppColors.textMuted,
@@ -115,8 +151,8 @@ class ProfileScreen extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 8.48),
-                const AppText(
-                  AuthMock.universityLine,
+                AppText(
+                  p?.universityName ?? '',
                   12,
                   FontWeight.w400,
                   AppColors.textMuted,
@@ -124,23 +160,24 @@ class ProfileScreen extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 7.48),
-                Container(
-                  height: 35,
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Center(
-                    widthFactor: 1,
-                    child: AppText(
-                      AuthMock.roleChip,
-                      12,
-                      FontWeight.w500,
-                      AppColors.surface,
+                if (p != null)
+                  Container(
+                    height: 35,
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      child: AppText(
+                        roleLabel,
+                        12,
+                        FontWeight.w500,
+                        AppColors.surface,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -149,20 +186,29 @@ class ProfileScreen extends StatelessWidget {
             height: 90,
             color: AppColors.primaryTint,
             padding: const EdgeInsets.fromLTRB(18, 20, 0, 0),
-            child: const Row(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   flex: 106,
-                  child: _Stat(AuthMock.attended, AuthMock.attendedLabel),
+                  child: _Stat(
+                    '${p?.attendedCount ?? ''}',
+                    AuthMock.attendedLabel,
+                  ),
                 ),
                 Expanded(
                   flex: 107,
-                  child: _Stat(AuthMock.upcoming, AuthMock.upcomingLabel),
+                  child: _Stat(
+                    '${p?.upcomingCount ?? ''}',
+                    AuthMock.upcomingLabel,
+                  ),
                 ),
                 Expanded(
                   flex: 112,
-                  child: _Stat(AuthMock.following, AuthMock.followingLabel),
+                  child: _Stat(
+                    '${p?.followingCount ?? ''}',
+                    AuthMock.followingLabel,
+                  ),
                 ),
               ],
             ),
@@ -180,7 +226,9 @@ class ProfileScreen extends StatelessWidget {
             iconWidth: 19,
             iconHeight: 15,
             label: AuthMock.myEvents,
-            value: AuthMock.myEventsValue,
+            value: p == null
+                ? null
+                : _count(p.upcomingCount, 'upcoming', 'upcoming'),
             onTap: () => Navigator.pushReplacementNamed(context, '/my-events'),
           ),
           const SizedBox(height: 18),
@@ -189,7 +237,7 @@ class ProfileScreen extends StatelessWidget {
             iconWidth: 21,
             iconHeight: 19,
             label: AuthMock.savedEvents,
-            value: AuthMock.savedEventsValue,
+            value: p == null ? null : _count(p.savedCount, 'saved', 'saved'),
             onTap: () {},
           ),
           const SizedBox(height: 18),
@@ -198,7 +246,7 @@ class ProfileScreen extends StatelessWidget {
             iconWidth: 23,
             iconHeight: 20,
             label: AuthMock.followingClubs,
-            value: AuthMock.followingClubsValue,
+            value: p == null ? null : _count(p.followingCount, 'club', 'clubs'),
             onTap: () => Navigator.pushReplacementNamed(context, '/clubs'),
           ),
           const SizedBox(height: 18),
