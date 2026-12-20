@@ -19,8 +19,16 @@ def create_app():
     from app.routes.health import health_bp
     app.register_blueprint(health_bp, url_prefix="/api")
 
+<<<<<<< HEAD
     # Clubs
     from app.routes.clubs import clubs_bp
     app.register_blueprint(clubs_bp, url_prefix="/api")
+=======
+    # Member 1: authentication, profile and settings
+    from app.routes.auth import auth_bp
+    from app.routes.profile import profile_bp
+    app.register_blueprint(auth_bp, url_prefix="/api")
+    app.register_blueprint(profile_bp, url_prefix="/api")
+>>>>>>> dev
 
     return app
