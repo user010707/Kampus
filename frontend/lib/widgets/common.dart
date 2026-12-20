@@ -10,6 +10,9 @@ import '../theme/app_theme.dart';
 // the measurements equals the top of its line box here, because Inter's line
 // box is 1.21 x the font size.
 
+/// Inter's natural line height, as a multiple of the font size.
+const double interLineBox = 2478 / 2048;
+
 /// Inter text style. [lineHeight] is the distance between lines in pixels,
 /// for paragraphs (the difference between two `y` values in the measurements).
 TextStyle appText(
@@ -24,7 +27,9 @@ TextStyle appText(
     fontWeight: weight,
     color: color,
     letterSpacing: 0,
-    height: lineHeight == null ? null : lineHeight / size,
+    // Without a height, Text inherits Material 3's 1.43 line height. Inter's
+    // own line box is (1984 + 494) / 2048 = 1.21 of the font size, as in Figma.
+    height: lineHeight == null ? interLineBox : lineHeight / size,
     leadingDistribution: TextLeadingDistribution.even,
     decoration: TextDecoration.none,
   );
