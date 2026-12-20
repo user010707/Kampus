@@ -1,11 +1,84 @@
 import 'package:material_ui/material_ui.dart';
 
-// Placeholder. The owner replaces this file with the real screen.
+import '../../data/mock/auth_mock.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/common.dart';
+import 'login_screen.dart';
+
+/// Page 7. Send reset link does nothing yet.
 class ForgotPasswordScreen extends StatelessWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: Text('ForgotPasswordScreen')));
+    return AppPage(
+      showBack: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 23),
+          const AuthBackArrow(),
+          const SizedBox(height: 27),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: 77,
+              height: 93,
+              padding: const EdgeInsets.only(left: 22, top: 25),
+              decoration: BoxDecoration(
+                color: AppColors.primaryTint,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const AppText(
+                AuthMock.forgotIcon,
+                34,
+                FontWeight.w600,
+                AppColors.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 23),
+          const AppText(
+            AuthMock.forgotTitle,
+            28,
+            FontWeight.w700,
+            AppColors.text,
+          ),
+          const SizedBox(height: 23.6),
+          const AppText(
+            AuthMock.forgotBody,
+            14,
+            FontWeight.w400,
+            AppColors.textMuted,
+            lineHeight: 20,
+          ),
+          const SizedBox(height: 21.5),
+          const AppTextField(
+            label: AuthMock.emailLabel,
+            hint: AuthMock.emailHint,
+            keyboardType: TextInputType.emailAddress,
+          ),
+          const SizedBox(height: 20),
+          AppButton(AuthMock.sendResetLink, onPressed: () {}),
+          const SizedBox(height: 20),
+          AppButton(
+            AuthMock.backToLogin,
+            style: AppButtonStyle.secondary,
+            onPressed: () => Navigator.maybePop(context),
+          ),
+          const SizedBox(height: 20),
+          const InfoBanner(
+            title: AuthMock.inboxTitle,
+            body: AuthMock.inboxBody,
+            tone: BannerTone.white,
+            height: 102,
+            padding: EdgeInsets.fromLTRB(18, 19, 18, 0),
+            bodySize: 13,
+            bodyLineHeight: 19,
+            gap: 9.43,
+          ),
+        ],
+      ),
+    );
   }
 }
