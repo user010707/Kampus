@@ -6,6 +6,9 @@ def create_app():
     app = Flask(__name__)
     CORS(app)
 
+    from app.utils.errors import register_error_handlers
+    register_error_handlers(app)
+
     @app.route("/")
     def home():
         return jsonify({
@@ -15,5 +18,9 @@ def create_app():
 
     from app.routes.health import health_bp
     app.register_blueprint(health_bp, url_prefix="/api")
+
+    # Clubs
+    from app.routes.clubs import clubs_bp
+    app.register_blueprint(clubs_bp, url_prefix="/api")
 
     return app
