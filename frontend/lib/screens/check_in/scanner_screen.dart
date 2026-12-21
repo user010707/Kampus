@@ -126,8 +126,12 @@ class ScannerScreen extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(DashboardMock.checkedInCount,
-                    style: _ts(15, FontWeight.w600, AppColors.primaryDark)),
+                Flexible(
+                  child: Text(DashboardMock.checkedInCount,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _ts(15, FontWeight.w600, AppColors.primaryDark)),
+                ),
                 Text(DashboardMock.registeredCount,
                     style: _ts(11, FontWeight.w500, AppColors.primaryDark)),
               ],

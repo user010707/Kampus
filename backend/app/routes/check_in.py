@@ -1,4 +1,6 @@
 """Check-in and attendance (Member 5), endpoints 31 to 33."""
+from datetime import timedelta
+
 from flask import Blueprint, g, jsonify, request
 
 from app.database import query, transaction
@@ -97,7 +99,33 @@ def get_attendance(event_id):
         "attended": attended,
         "absent": registered - attended,
         "attendance_rate": percentage(attended, registered),
+        # Not in the contract: for the report's "Most check-ins happened
+        # before 10:15 AM". null when nobody has checked in.
+        "most_checked_in_by": iso(most_checked_in_by(event_id)),
     })
+
+
+def most_checked_in_by(event_id):
+    """The next quarter hour after more than half of the check-ins."""
+    times = [
+        row["check_in_time"]
+        for row in query(
+            """
+            SELECT a.check_in_time
+            FROM attendance a
+            JOIN registrations r ON r.registration_id = a.registration_id
+            WHERE r.event_id = %s AND r.status = 'confirmed'
+            ORDER BY a.check_in_time
+            """,
+            (event_id,),
+        )
+    ]
+    if not times:
+        return None
+    middle = times[len(times) // 2]
+    start = middle.replace(minute=middle.minute - middle.minute % 15,
+                           second=0, microsecond=0)
+    return start + timedelta(minutes=15)
 
 
 @check_in_bp.get("/events/<int:event_id>/students")
