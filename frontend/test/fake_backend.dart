@@ -9,6 +9,10 @@ class FakeBackend {
   final requests = <http.Request>[];
   final users = <String, Map<String, dynamic>>{};
   bool reminders = true;
+  String profileName = 'Sara Ali';
+  String studentId = 'S100';
+  String password = 'secret123';
+  static const resetToken = 'abc123';
   bool expireTokens = false;
 
   Map<String, dynamic> lastBody() =>
@@ -74,6 +78,12 @@ class FakeBackend {
         return _json({
           'message': 'If this email exists, a reset link has been sent',
         });
+      case 'POST /auth/reset-password':
+        if (body['token'] != resetToken) {
+          return _json({'error': 'This link is invalid or has expired'}, 400);
+        }
+        password = body['new_password'] as String;
+        return _json({'message': 'Password updated'});
     }
 
     if (auth == null || !auth.startsWith('Bearer ') || expireTokens) {
@@ -82,19 +92,30 @@ class FakeBackend {
       }, 401);
     }
     switch ('${request.method} $path') {
+      case 'PUT /profile':
+        profileName = body['full_name'] as String? ?? profileName;
+        studentId = body['student_id'] as String? ?? studentId;
+        continue profile;
+      profile:
       case 'GET /profile':
         return _json({
           'user_id': 1,
-          'full_name': 'Sara Ali',
+          'full_name': profileName,
           'email': 'sara@nile.edu',
           'role': 'student',
-          'student_id': 'S100',
+          'student_id': studentId,
           'university_name': 'Nile University',
           'attended_count': 2,
           'upcoming_count': 1,
           'following_count': 1,
           'saved_count': 5,
         });
+      case 'PUT /profile/password':
+        if (body['current_password'] != password) {
+          return _json({'error': 'Current password is wrong'}, 400);
+        }
+        password = body['new_password'] as String;
+        return _json({'message': 'Password updated'});
       case 'GET /profile/preferences':
         return _json({
           'event_reminders': reminders,

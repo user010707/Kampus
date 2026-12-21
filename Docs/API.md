@@ -106,11 +106,11 @@ Tick **Flask** when the endpoint works in Postman, and **Flutter** when the scre
 | 3 | POST | `/auth/register/club` | Request club representative account | Public | Member 1 | ☑ | ☑ |
 | 4 | POST | `/auth/login` | Log in | Public | Member 1 | ☑ | ☑ |
 | 5 | POST | `/auth/forgot-password` | Send reset link | Public | Member 1 | ☑ | ☑ |
-| 6 | POST | `/auth/reset-password` | Set new password from the link | Public | Member 1 | ☑ | ☐ |
+| 6 | POST | `/auth/reset-password` | Set new password from the link | Public | Member 1 | ☑ | ☑ |
 | **Profile and settings** | | | | | | | |
 | 7 | GET | `/profile` | My profile and stats | Yes | Member 1 | ☑ | ☑ |
-| 8 | PUT | `/profile` | Edit my details | Yes | Member 1 | ☑ | ☐ |
-| 9 | PUT | `/profile/password` | Change password | Yes | Member 1 | ☑ | ☐ |
+| 8 | PUT | `/profile` | Edit my details | Yes | Member 1 | ☑ | ☑ |
+| 9 | PUT | `/profile/password` | Change password | Yes | Member 1 | ☑ | ☑ |
 | 10 | GET | `/profile/preferences` | Get notification settings | Yes | Member 1 | ☑ | ☑ |
 | 11 | PUT | `/profile/preferences` | Save notification settings | Yes | Member 1 | ☑ | ☑ |
 | **Clubs** | | | | | | | |
@@ -300,7 +300,7 @@ Errors: `409` `"This student ID is already registered"`
 { "current_password": "secret123", "new_password": "newsecret123" }
 ```
 Success `200`: `{ "message": "Password updated" }`
-Errors: `400` new password too weak · `401` `"Current password is wrong"`
+Errors: `400` new password too weak · `400` `"Current password is wrong"` (not `401`, which would log the user out)
 
 ### 10. GET `/profile/preferences`
 

@@ -98,6 +98,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             style: AppButtonStyle.secondary,
             onPressed: () => Navigator.maybePop(context),
           ),
+          const SizedBox(height: 16),
+          Center(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.pushNamed(context, '/reset-password'),
+              child: const AppText(
+                AuthMock.haveResetCode,
+                13,
+                FontWeight.w500,
+                AppColors.primary,
+              ),
+            ),
+          ),
           const SizedBox(height: 20),
           const InfoBanner(
             title: AuthMock.inboxTitle,

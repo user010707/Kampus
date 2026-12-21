@@ -62,4 +62,13 @@ abstract final class AuthApi {
     final data = await _api.post('/auth/forgot-password', {'email': email});
     return (data as Map<String, dynamic>)['message'] as String;
   }
+
+  /// Sets a new password with the token from the reset link.
+  static Future<String> resetPassword(String token, String newPassword) async {
+    final data = await _api.post('/auth/reset-password', {
+      'token': token,
+      'new_password': newPassword,
+    });
+    return (data as Map<String, dynamic>)['message'] as String;
+  }
 }

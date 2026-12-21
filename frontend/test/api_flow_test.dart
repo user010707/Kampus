@@ -148,6 +148,29 @@ void main() {
     expect(find.textContaining('Can’t reach the server'), findsOneWidget);
   });
 
+  testWidgets('reset password takes the token out of the pasted link', (
+    t,
+  ) async {
+    await openAt(t, Routes.forgotPassword);
+    await tapText(t, 'I already have a reset link');
+    await t.enterText(
+      field('kampus://reset-password?token=...'),
+      '  kampus://reset-password?token=${FakeBackend.resetToken}  ',
+    );
+    await t.enterText(
+      field('At least 8 characters, with a number'),
+      'fresh123',
+    );
+    await t.enterText(field('Type it again'), 'fresh123');
+    await tapText(t, 'Update password');
+
+    expect(backend.lastBody(), {
+      'token': FakeBackend.resetToken,
+      'new_password': 'fresh123',
+    });
+    expect(find.text('Welcome back'), findsOneWidget);
+  });
+
   group('logged in', () {
     setUp(() async {
       await Session.start({
@@ -206,6 +229,50 @@ void main() {
       await openAt(t, Routes.profile);
       expect(find.text('Welcome back'), findsOneWidget);
       expect(Session.isLoggedIn, isFalse);
+    });
+
+    testWidgets('edit profile saves and the profile page reloads', (t) async {
+      await openAt(t, Routes.profile);
+      await tapText(t, 'Edit');
+      await t.enterText(field('e.g. Alex Morgan'), 'Sara M. Ali');
+      await t.enterText(field('e.g. 202601248'), 'S200');
+      await tapText(t, 'Save changes');
+
+      expect(backend.requests.last.method, 'GET'); // the profile reloaded
+      final put = backend.requests.lastWhere((r) => r.method == 'PUT');
+      expect(put.url.path, '/api/profile');
+      expect(put.body, '{"full_name":"Sara M. Ali","student_id":"S200"}');
+      expect(find.text('Sara M. Ali'), findsOneWidget);
+      expect(Session.user.value?.fullName, 'Sara M. Ali');
+      expect(Session.user.value?.studentId, 'S200');
+    });
+
+    testWidgets('change password checks the match and keeps a wrong '
+        'current password from logging out', (t) async {
+      await openAt(t, Routes.settings);
+      await tapText(t, 'Password & security');
+
+      await t.enterText(field('Your password now'), 'secret123');
+      await t.enterText(
+        field('At least 8 characters, with a number'),
+        'newpass12',
+      );
+      await t.enterText(field('Type it again'), 'different1');
+      final before = backend.requests.length;
+      await tapText(t, 'Update password');
+      expect(backend.requests.length, before); // nothing sent
+      expect(find.text('The new passwords don’t match'), findsOneWidget);
+
+      await t.enterText(field('Your password now'), 'wrong-one');
+      await t.enterText(field('Type it again'), 'newpass12');
+      await tapText(t, 'Update password');
+      expect(find.text('Current password is wrong'), findsOneWidget);
+      expect(Session.isLoggedIn, isTrue);
+
+      await t.enterText(field('Your password now'), 'secret123');
+      await tapText(t, 'Update password');
+      expect(backend.password, 'newpass12');
+      expect(find.text('Settings'), findsWidgets); // back on Settings
     });
 
     testWidgets('a saved login skips onboarding', (t) async {

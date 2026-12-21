@@ -4,6 +4,7 @@ import 'screens/auth/club_signup_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/onboarding_screen.dart';
+import 'screens/auth/reset_password_screen.dart';
 import 'screens/auth/splash_screen.dart';
 import 'screens/auth/student_signup_screen.dart';
 import 'screens/check_in/check_in_invalid_screen.dart';
@@ -24,6 +25,8 @@ import 'screens/manage_events/create_event_screen.dart';
 import 'screens/manage_events/delete_event_screen.dart';
 import 'screens/manage_events/edit_event_screen.dart';
 import 'screens/manage_events/manage_events_screen.dart';
+import 'screens/profile/change_password_screen.dart';
+import 'screens/profile/edit_profile_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/profile/settings_screen.dart';
 import 'screens/registration/cancel_registration_screen.dart';
@@ -38,6 +41,7 @@ abstract final class Routes {
   static const studentSignup = '/signup/student';
   static const clubSignup = '/signup/club';
   static const forgotPassword = '/forgot-password';
+  static const resetPassword = '/reset-password';
   static const discover = '/discover';
   static const search = '/search';
   static const filter = '/filter';
@@ -49,6 +53,8 @@ abstract final class Routes {
   static const club = '/club';
   static const profile = '/profile';
   static const settings = '/settings';
+  static const editProfile = '/profile/edit';
+  static const changePassword = '/settings/password';
   static const clubOverview = '/club/overview';
   static const clubProfile = '/club/profile';
   static const createEvent = '/club/events/create';
@@ -71,6 +77,7 @@ final Map<String, WidgetBuilder> appRoutes = {
   Routes.studentSignup: (_) => const StudentSignupScreen(),
   Routes.clubSignup: (_) => const ClubSignupScreen(),
   Routes.forgotPassword: (_) => const ForgotPasswordScreen(),
+  Routes.resetPassword: (_) => const ResetPasswordScreen(),
   Routes.discover: (_) => const DiscoverScreen(),
   Routes.search: (_) => const SearchResultsScreen(),
   Routes.filter: (_) => const FilterEventsScreen(),
@@ -82,6 +89,8 @@ final Map<String, WidgetBuilder> appRoutes = {
   Routes.club: (_) => const ClubDetailsScreen(),
   Routes.profile: (_) => const ProfileScreen(),
   Routes.settings: (_) => const SettingsScreen(),
+  Routes.editProfile: (_) => const EditProfileScreen(),
+  Routes.changePassword: (_) => const ChangePasswordScreen(),
   Routes.clubOverview: (_) => const ClubDashboardScreen(),
   Routes.clubProfile: (_) => const ClubProfileScreen(),
   Routes.createEvent: (_) => const CreateEventScreen(),

@@ -121,7 +121,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         : AuthMock.roleClub;
     return AppPage(
       title: AuthMock.profileTitle,
-      trailing: AppHeaderAction(AuthMock.edit, onTap: () {}),
+      trailing: AppHeaderAction(
+        AuthMock.edit,
+        onTap: () async {
+          final saved = await Navigator.pushNamed(context, '/profile/edit');
+          if (saved == true) _load();
+        },
+      ),
       bottomBar: const StudentNavBar(index: 3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
