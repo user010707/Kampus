@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/app.dart';
 import 'package:frontend/routes.dart';
@@ -148,6 +150,29 @@ void main() {
     expect(find.textContaining('Can’t reach the server'), findsOneWidget);
   });
 
+  testWidgets('reset password takes the token out of the pasted link', (
+    t,
+  ) async {
+    await openAt(t, Routes.forgotPassword);
+    await tapText(t, 'I already have a reset link');
+    await t.enterText(
+      field('kampus://reset-password?token=...'),
+      '  kampus://reset-password?token=${FakeBackend.resetToken}  ',
+    );
+    await t.enterText(
+      field('At least 8 characters, with a number'),
+      'fresh123',
+    );
+    await t.enterText(field('Type it again'), 'fresh123');
+    await tapText(t, 'Update password');
+
+    expect(backend.lastBody(), {
+      'token': FakeBackend.resetToken,
+      'new_password': 'fresh123',
+    });
+    expect(find.text('Welcome back'), findsOneWidget);
+  });
+
   group('logged in', () {
     setUp(() async {
       await Session.start({
@@ -208,11 +233,213 @@ void main() {
       expect(Session.isLoggedIn, isFalse);
     });
 
+    testWidgets('edit profile saves and the profile page reloads', (t) async {
+      await openAt(t, Routes.profile);
+      await tapText(t, 'Edit');
+      await t.enterText(field('e.g. Alex Morgan'), 'Sara M. Ali');
+      await t.enterText(field('e.g. 202601248'), 'S200');
+      await tapText(t, 'Save changes');
+
+      expect(backend.requests.last.method, 'GET'); // the profile reloaded
+      final put = backend.requests.lastWhere((r) => r.method == 'PUT');
+      expect(put.url.path, '/api/profile');
+      expect(put.body, '{"full_name":"Sara M. Ali","student_id":"S200"}');
+      expect(find.text('Sara M. Ali'), findsOneWidget);
+      expect(Session.user.value?.fullName, 'Sara M. Ali');
+      expect(Session.user.value?.studentId, 'S200');
+    });
+
+    testWidgets('change password checks the match and keeps a wrong '
+        'current password from logging out', (t) async {
+      await openAt(t, Routes.settings);
+      await tapText(t, 'Password & security');
+
+      await t.enterText(field('Your password now'), 'secret123');
+      await t.enterText(
+        field('At least 8 characters, with a number'),
+        'newpass12',
+      );
+      await t.enterText(field('Type it again'), 'different1');
+      final before = backend.requests.length;
+      await tapText(t, 'Update password');
+      expect(backend.requests.length, before); // nothing sent
+      expect(find.text('The new passwords don’t match'), findsOneWidget);
+
+      await t.enterText(field('Your password now'), 'wrong-one');
+      await t.enterText(field('Type it again'), 'newpass12');
+      await tapText(t, 'Update password');
+      expect(find.text('Current password is wrong'), findsOneWidget);
+      expect(Session.isLoggedIn, isTrue);
+
+      await t.enterText(field('Your password now'), 'secret123');
+      await tapText(t, 'Update password');
+      expect(backend.password, 'newpass12');
+      expect(find.text('Settings'), findsWidgets); // back on Settings
+    });
+
     testWidgets('a saved login skips onboarding', (t) async {
       await t.pumpWidget(const App());
       await t.pump(const Duration(seconds: 3));
       await t.pumpAndSettle();
       expect(find.text('DiscoverScreen'), findsOneWidget);
+    });
+  });
+
+  group('clubs', () {
+    Future<void> logIn({required bool rep}) => Session.start({
+      'token': 'token-1',
+      'user': {
+        'user_id': 1,
+        'full_name': 'Sara Ali',
+        'email': 'sara@nile.edu',
+        'role': rep ? 'club_representative' : 'student',
+        'student_id': rep ? null : 'S100',
+        'university_id': 1,
+        'club_id': rep ? 1 : null,
+        'club_status': rep ? 'approved' : null,
+      },
+    });
+
+    Iterable<http.Request> sent(String method) =>
+        backend.requests.where((r) => r.method == method);
+
+    testWidgets('the list shows server clubs, filters and searches', (t) async {
+      await logIn(rep: false);
+      backend
+        ..addClub('Innovation Society', members: 642)
+        ..addClub('Design Collective', category: 'Arts', members: 1)
+        ..addClub('Chess Club', category: null, members: 3);
+      await openAt(t, Routes.clubs);
+
+      for (final text in [
+        'All clubs', 'Technology', 'Arts', 'Social', // chips from /categories
+        '3 clubs',
+        'Technology · 642 members',
+        'Arts · 1 member',
+        '3 members',
+      ]) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+
+      await tapText(t, 'Arts');
+      expect(backend.requests.last.url.query, 'category=Arts');
+      expect(find.text('1 club'), findsOneWidget);
+      expect(find.text('Innovation Society'), findsNothing);
+
+      await tapText(t, 'All clubs');
+      await t.enterText(find.byType(TextField).first, 'chess');
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(backend.requests.last.url.query, 'search=chess');
+      expect(find.text('Chess Club'), findsOneWidget);
+      expect(find.text('Design Collective'), findsNothing);
+    });
+
+    testWidgets('club details shows the club, its events, and follows it', (
+      t,
+    ) async {
+      await logIn(rep: false);
+      backend.addClub(
+        'Innovation Society',
+        members: 642,
+        description: 'We bring together thinkers.',
+        foundedYear: 2021,
+      );
+      backend.addUpcomingEvent(1, 'Campus Innovation Summit', '2027-12-17T10:00:00');
+      await openAt(t, Routes.clubs);
+      await tapText(t, 'Innovation Society');
+
+      expect(backend.requests.any((r) => r.url.path == '/api/clubs/1'), isTrue);
+      expect(
+        backend.requests.any((r) => r.url.query == 'club_id=1&limit=3'),
+        isTrue,
+      );
+      for (final text in [
+        'Innovation Society',
+        'Technology',
+        '642',
+        '2021',
+        'We bring together thinkers.',
+        'DEC 17 · 10:00 AM',
+        'Campus Innovation Summit',
+        'Innovation Society · Free',
+      ]) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+
+      await tapText(t, 'Follow club');
+      expect(sent('POST').single.url.path, '/api/clubs/1/follow');
+      expect(find.text('643'), findsOneWidget);
+      expect(find.text('Following'), findsOneWidget);
+
+      await tapText(t, 'Following');
+      expect(sent('DELETE').single.url.path, '/api/clubs/1/follow');
+      expect(find.text('642'), findsOneWidget);
+      expect(find.text('Follow club'), findsOneWidget);
+    });
+
+    testWidgets('club details hides empty sections', (t) async {
+      await logIn(rep: false);
+      backend.addClub('Quiet Club');
+      await openAt(t, Routes.clubs);
+      await tapText(t, 'Quiet Club');
+      expect(find.text('–'), findsOneWidget); // no founding year
+      expect(find.text('Built for the curious'), findsNothing);
+      expect(find.text('Upcoming events'), findsNothing);
+    });
+
+    testWidgets('club profile loads the club and saves changes', (t) async {
+      await logIn(rep: true);
+      backend.addClub(
+        'Innovation Society',
+        description: 'We bring together thinkers.',
+        contactEmail: 'innovation@nile.edu',
+        socialLink: '@nile.innovation',
+      );
+      await openAt(t, Routes.clubProfile);
+      for (final text in [
+        'Innovation Society',
+        'Technology',
+        'We bring together thinkers.',
+        'innovation@nile.edu',
+        '@nile.innovation',
+        'Your club profile is visible to all students at Nile University.',
+      ]) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+
+      await t.enterText(field('Your club’s name'), 'Innovation Hub');
+      await pick(t, 'Technology', 'Social');
+      await tapText(t, 'Save changes');
+
+      final put = sent('PUT').single;
+      expect(put.url.path, '/api/clubs/1');
+      expect(jsonDecode(put.body), {
+        'name': 'Innovation Hub',
+        'category': 'Social',
+        'description': 'We bring together thinkers.',
+        'contact_email': 'innovation@nile.edu',
+        'social_link': '@nile.innovation',
+      });
+      expect(find.text('Club profile saved'), findsOneWidget);
+    });
+
+    testWidgets('club profile shows server errors', (t) async {
+      await logIn(rep: true);
+      backend.addClub('Innovation Society');
+      await openAt(t, Routes.clubProfile);
+      await t.enterText(field('Your club’s name'), '');
+      await tapText(t, 'Save changes');
+      expect(find.text('Club name is required'), findsOneWidget);
+    });
+
+    testWidgets('preview opens the representative’s own club', (t) async {
+      await logIn(rep: true);
+      backend.addClub('Innovation Society', members: 7);
+      await openAt(t, Routes.clubProfile);
+      await tapText(t, 'Preview');
+      expect(find.text('Club details'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
     });
   });
 }

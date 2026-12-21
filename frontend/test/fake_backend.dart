@@ -8,8 +8,228 @@ import 'package:http/testing.dart';
 class FakeBackend {
   final requests = <http.Request>[];
   final users = <String, Map<String, dynamic>>{};
+
+  /// Clubs, in the shape of the contract's `club` object.
+  final clubs = <Map<String, dynamic>>[];
+
+  /// Upcoming published events, for `GET /events?club_id=`.
+  final upcomingEvents = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> addClub(
+    String name, {
+    String? category = 'Technology',
+    int members = 0,
+    String? description,
+    String? contactEmail,
+    String? socialLink,
+    int? foundedYear,
+  }) {
+    final club = <String, dynamic>{
+      'club_id': clubs.length + 1,
+      'name': name,
+      'category_id': category == null ? null : 1,
+      'category': category,
+      'description': description,
+      'contact_email': contactEmail,
+      'social_link': socialLink,
+      'member_count': members,
+      'event_count': 0,
+      'founded_year': foundedYear,
+      'is_following': false,
+    };
+    clubs.add(club);
+    return club;
+  }
+
+  void addUpcomingEvent(int clubId, String title, String eventDate) {
+    final club = clubs.firstWhere((c) => c['club_id'] == clubId);
+    upcomingEvents.add({
+      'event_id': upcomingEvents.length + 1,
+      'club_id': clubId,
+      'club_name': club['name'],
+      'category_id': 1,
+      'category': 'Technology',
+      'title': title,
+      'description': null,
+      'event_date': eventDate,
+      'end_date': null,
+      'location': null,
+      'capacity': null,
+      'registered_count': 0,
+      'spots_left': null,
+      'price': 0,
+      'is_free': true,
+      'status': 'published',
+      'is_saved': false,
+      'is_registered': false,
+      'registration_id': null,
+    });
+  }
+
+  /// Endpoints 12 to 16, 21, and the club filter of 22. Null when [path] is
+  /// not one of them.
+  http.Response? _clubs(
+    String method,
+    String path,
+    Map<String, String> query,
+    Map<String, dynamic> body,
+  ) {
+    if (method == 'GET' && path == '/categories') {
+      return _json([
+        for (final (i, name) in ['Technology', 'Arts', 'Social'].indexed)
+          {'category_id': i + 1, 'name': name},
+      ]);
+    }
+    if (method == 'GET' && path == '/clubs') {
+      final search = (query['search'] ?? '').toLowerCase();
+      return _json([
+        for (final club in clubs)
+          if ((club['name'] as String).toLowerCase().contains(search) &&
+              (query['category'] == null ||
+                  club['category'] == query['category']))
+            club,
+      ]);
+    }
+    if (method == 'GET' && path == '/events' && query['club_id'] != null) {
+      final clubId = int.parse(query['club_id']!);
+      return _json([
+        for (final event in upcomingEvents)
+          if (event['club_id'] == clubId) event,
+      ]);
+    }
+    final match = RegExp(r'^/clubs/(\d+)(/follow)?$').firstMatch(path);
+    if (match == null) return null;
+    final id = int.parse(match.group(1)!);
+    final club = clubs.where((c) => c['club_id'] == id).firstOrNull;
+    if (club == null) return _json({'error': 'Club not found'}, 404);
+    if (match.group(2) == null) {
+      if (method == 'GET') return _json(club);
+      if (method == 'PUT') {
+        if ((body['name'] as String? ?? 'x').isEmpty) {
+          return _json({'error': 'Club name is required'}, 400);
+        }
+        club.addAll(body);
+        return _json(club);
+      }
+      return null;
+    }
+    final follow = method == 'POST';
+    if (follow != club['is_following']) {
+      club['member_count'] = (club['member_count'] as int) + (follow ? 1 : -1);
+    }
+    club['is_following'] = follow;
+    return _json({
+      'is_following': club['is_following'],
+      'member_count': club['member_count'],
+    });
+  }
   bool reminders = true;
+  String profileName = 'Sara Ali';
+  String studentId = 'S100';
+  String password = 'secret123';
+  static const resetToken = 'abc123';
   bool expireTokens = false;
+
+  /// Events of club 2, in the shape of the contract's `event` object.
+  final events = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> addEvent(
+    String title, {
+    String status = 'published',
+    int registered = 0,
+    int? capacity,
+    String eventDate = '2027-01-10T10:00:00',
+    String? endDate = '2027-01-10T16:00:00',
+    String? category = 'Technology',
+    String? location,
+    String? description,
+  }) {
+    final event = <String, dynamic>{
+      'event_id': events.length + 1,
+      'club_id': 2,
+      'club_name': 'Innovation Society',
+      'category_id': category == null ? null : 1,
+      'category': category,
+      'title': title,
+      'description': description,
+      'event_date': eventDate,
+      'end_date': endDate,
+      'location': location,
+      'capacity': capacity,
+      'registered_count': registered,
+      'spots_left': capacity == null ? null : capacity - registered,
+      'price': 0,
+      'is_free': true,
+      'status': status,
+      'is_saved': false,
+      'is_registered': false,
+      'registration_id': null,
+    };
+    events.add(event);
+    return event;
+  }
+
+  Map<String, dynamic>? _findEvent(String id) {
+    for (final event in events) {
+      if (event['event_id'] == int.parse(id)) return event;
+    }
+    return null;
+  }
+
+  /// Endpoints 17 to 21. Null when [path] is not one of them.
+  http.Response? _events(
+    String method,
+    String path,
+    Map<String, String> query,
+    Map<String, dynamic> body,
+  ) {
+    if (method == 'GET' && path == '/categories') {
+      return _json([
+        for (final (i, name) in ['Technology', 'Arts', 'Social'].indexed)
+          {'category_id': i + 1, 'name': name},
+      ]);
+    }
+    if (method == 'GET' && RegExp(r'^/clubs/2/events$').hasMatch(path)) {
+      final wanted = switch (query['status'] ?? 'published') {
+        'past' => 'completed',
+        final other => other,
+      };
+      return _json(events.where((e) => e['status'] == wanted).toList());
+    }
+    if (method == 'POST' && path == '/events') {
+      if ((body['title'] as String? ?? '').isEmpty) {
+        return _json({'error': 'Title is required'}, 400);
+      }
+      final event = addEvent(
+        body['title'] as String,
+        status: body['status'] as String? ?? 'draft',
+        capacity: body['capacity'] as int?,
+        eventDate: body['event_date'] as String,
+        endDate: body['end_date'] as String?,
+        category: body['category'] as String?,
+        location: body['location'] as String?,
+        description: body['description'] as String?,
+      );
+      return _json(event, 201);
+    }
+    final id = RegExp(r'^/events/(\d+)$').firstMatch(path)?.group(1);
+    final event = id == null ? null : _findEvent(id);
+    if (id != null && event == null) {
+      return _json({'error': 'Event not found'}, 404);
+    }
+    if (method == 'PUT' && event != null) {
+      event.addAll(body);
+      return _json(event);
+    }
+    if (method == 'DELETE' && event != null) {
+      event['status'] = 'cancelled';
+      return _json({
+        'message': 'Event deleted',
+        'students_notified': event['registered_count'],
+      });
+    }
+    return null;
+  }
 
   Map<String, dynamic> lastBody() =>
       jsonDecode(requests.last.body) as Map<String, dynamic>;
@@ -74,6 +294,12 @@ class FakeBackend {
         return _json({
           'message': 'If this email exists, a reset link has been sent',
         });
+      case 'POST /auth/reset-password':
+        if (body['token'] != resetToken) {
+          return _json({'error': 'This link is invalid or has expired'}, 400);
+        }
+        password = body['new_password'] as String;
+        return _json({'message': 'Password updated'});
     }
 
     if (auth == null || !auth.startsWith('Bearer ') || expireTokens) {
@@ -81,20 +307,38 @@ class FakeBackend {
         'error': 'Your session has expired, please log in again',
       }, 401);
     }
+    final clubAnswer = _clubs(
+      request.method,
+      path,
+      request.url.queryParameters,
+      body,
+    );
+    if (clubAnswer != null) return clubAnswer;
     switch ('${request.method} $path') {
+      case 'PUT /profile':
+        profileName = body['full_name'] as String? ?? profileName;
+        studentId = body['student_id'] as String? ?? studentId;
+        continue profile;
+      profile:
       case 'GET /profile':
         return _json({
           'user_id': 1,
-          'full_name': 'Sara Ali',
+          'full_name': profileName,
           'email': 'sara@nile.edu',
           'role': 'student',
-          'student_id': 'S100',
+          'student_id': studentId,
           'university_name': 'Nile University',
           'attended_count': 2,
           'upcoming_count': 1,
           'following_count': 1,
           'saved_count': 5,
         });
+      case 'PUT /profile/password':
+        if (body['current_password'] != password) {
+          return _json({'error': 'Current password is wrong'}, 400);
+        }
+        password = body['new_password'] as String;
+        return _json({'message': 'Password updated'});
       case 'GET /profile/preferences':
         return _json({
           'event_reminders': reminders,
@@ -109,6 +353,13 @@ class FakeBackend {
           'club_updates': true,
         });
     }
+    final eventAnswer = _events(
+      request.method,
+      path,
+      request.url.queryParameters,
+      body,
+    );
+    if (eventAnswer != null) return eventAnswer;
     return _json({'error': 'Not found'}, 404);
   }
 }

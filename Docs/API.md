@@ -101,18 +101,18 @@ Tick **Flask** when the endpoint works in Postman, and **Flutter** when the scre
 | # | Method | URL | What it does | Login? | Owner | Flask | Flutter |
 |---|---|---|---|---|---|---|---|
 | **Authentication** | | | | | | | |
-| 1 | GET | `/universities` | List universities for the dropdown | Public | Member 1 | ☐ | ☐ |
-| 2 | POST | `/auth/register/student` | Create student account | Public | Member 1 | ☐ | ☐ |
-| 3 | POST | `/auth/register/club` | Request club representative account | Public | Member 1 | ☐ | ☐ |
-| 4 | POST | `/auth/login` | Log in | Public | Member 1 | ☐ | ☐ |
-| 5 | POST | `/auth/forgot-password` | Send reset link | Public | Member 1 | ☐ | ☐ |
-| 6 | POST | `/auth/reset-password` | Set new password from the link | Public | Member 1 | ☐ | ☐ |
+| 1 | GET | `/universities` | List universities for the dropdown | Public | Member 1 | ☑ | ☑ |
+| 2 | POST | `/auth/register/student` | Create student account | Public | Member 1 | ☑ | ☑ |
+| 3 | POST | `/auth/register/club` | Request club representative account | Public | Member 1 | ☑ | ☑ |
+| 4 | POST | `/auth/login` | Log in | Public | Member 1 | ☑ | ☑ |
+| 5 | POST | `/auth/forgot-password` | Send reset link | Public | Member 1 | ☑ | ☑ |
+| 6 | POST | `/auth/reset-password` | Set new password from the link | Public | Member 1 | ☑ | ☑ |
 | **Profile and settings** | | | | | | | |
-| 7 | GET | `/profile` | My profile and stats | Yes | Member 1 | ☐ | ☐ |
-| 8 | PUT | `/profile` | Edit my details | Yes | Member 1 | ☐ | ☐ |
-| 9 | PUT | `/profile/password` | Change password | Yes | Member 1 | ☐ | ☐ |
-| 10 | GET | `/profile/preferences` | Get notification settings | Yes | Member 1 | ☐ | ☐ |
-| 11 | PUT | `/profile/preferences` | Save notification settings | Yes | Member 1 | ☐ | ☐ |
+| 7 | GET | `/profile` | My profile and stats | Yes | Member 1 | ☑ | ☑ |
+| 8 | PUT | `/profile` | Edit my details | Yes | Member 1 | ☑ | ☑ |
+| 9 | PUT | `/profile/password` | Change password | Yes | Member 1 | ☑ | ☑ |
+| 10 | GET | `/profile/preferences` | Get notification settings | Yes | Member 1 | ☑ | ☑ |
+| 11 | PUT | `/profile/preferences` | Save notification settings | Yes | Member 1 | ☑ | ☑ |
 | **Clubs** | | | | | | | |
 | 12 | GET | `/clubs` | List and search clubs | Yes | Member 2 | ☐ | ☐ |
 | 13 | GET | `/clubs/<club_id>` | One club | Yes | Member 2 | ☐ | ☐ |
@@ -300,7 +300,7 @@ Errors: `409` `"This student ID is already registered"`
 { "current_password": "secret123", "new_password": "newsecret123" }
 ```
 Success `200`: `{ "message": "Password updated" }`
-Errors: `400` new password too weak · `401` `"Current password is wrong"`
+Errors: `400` new password too weak · `400` `"Current password is wrong"` (not `401`, which would log the user out)
 
 ### 10. GET `/profile/preferences`
 
@@ -756,7 +756,7 @@ Success `200`:
 
 ## 10. Database changes needed
 
-The current `schema.sql` is missing columns that the screens need. **One person** (suggest Member 2) adds these to `database/schema.sql` in one pull request, so nobody edits it at the same time.
+**Done:** these columns are now in `database/schema.sql` (in the `CREATE TABLE` statements). Re-create your local database from it, or run the `ALTER` lines below on your existing one. They were missing columns that the screens need:
 
 ```sql
 -- Student ID is on the sign-up form, the ticket and the check-in screens

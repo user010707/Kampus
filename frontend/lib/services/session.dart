@@ -47,6 +47,16 @@ class Session {
     return newUser;
   }
 
+  /// Keeps the saved user in step after the profile is edited.
+  static Future<void> updateUser({String? fullName, String? studentId}) async {
+    final current = user.value;
+    if (current == null) return;
+    final updated = current.copyWith(fullName: fullName, studentId: studentId);
+    user.value = updated;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_userKey, jsonEncode(updated.toJson()));
+  }
+
   /// Logging out only forgets the token. There is no logout endpoint.
   static Future<void> clear() async {
     ApiClient.instance.token = null;

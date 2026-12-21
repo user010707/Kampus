@@ -25,6 +25,25 @@ def create_app():
     app.register_blueprint(clubs_bp, url_prefix="/api")
 
     # Authentication and profile routes
+    # Managing events
+    from app.routes.events import events_bp
+    app.register_blueprint(events_bp, url_prefix="/api")
+
+    # Categories, for the category dropdowns and chips
+    from app.routes.categories import categories_bp
+    app.register_blueprint(categories_bp, url_prefix="/api")
+
+    # Discovery: browsing events (so far only by club)
+    from app.routes.discovery import discovery_bp
+    app.register_blueprint(discovery_bp, url_prefix="/api")
+
+    # Member 5: check-in, attendance and the club dashboard
+    from app.routes.check_in import check_in_bp
+    from app.routes.dashboard import dashboard_bp
+    app.register_blueprint(check_in_bp, url_prefix="/api")
+    app.register_blueprint(dashboard_bp, url_prefix="/api")
+
+    # Member 1: authentication, profile and settings
     from app.routes.auth import auth_bp
     from app.routes.profile import profile_bp
 

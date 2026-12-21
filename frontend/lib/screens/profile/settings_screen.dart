@@ -10,8 +10,9 @@ import '../../widgets/messages.dart';
 import 'profile_screen.dart';
 
 /// Page 19. The Event reminders switch is saved with
-/// `PUT /profile/preferences`. Log out forgets the token. The other rows
-/// have no design yet.
+/// `PUT /profile/preferences`. Log out forgets the token. Personal
+/// information and University & student ID open Edit profile, Password &
+/// security opens Change password. The other rows have no design yet.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -75,7 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             iconWidth: 23,
             iconHeight: 20,
             label: AuthMock.personalInformation,
-            onTap: () {},
+            onTap: () => Navigator.pushNamed(context, '/profile/edit'),
           ),
           const SizedBox(height: 16),
           MenuRow(
@@ -83,7 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             iconWidth: 19,
             iconHeight: 15,
             label: AuthMock.universityAndId,
-            onTap: () {},
+            onTap: () => Navigator.pushNamed(context, '/profile/edit'),
           ),
           const SizedBox(height: 16),
           MenuRow(
@@ -91,7 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             iconWidth: 21,
             iconHeight: 21,
             label: AuthMock.passwordSecurity,
-            onTap: () {},
+            onTap: () => Navigator.pushNamed(context, '/settings/password'),
           ),
           const SizedBox(height: 18),
           const AppText(

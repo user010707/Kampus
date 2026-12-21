@@ -93,7 +93,8 @@ def change_password():
     user_id = g.current_user["user_id"]
     row = query("SELECT password_hash FROM users WHERE user_id = %s", (user_id,), one=True)
     if not check_password_hash(row["password_hash"], current_password):
-        raise ApiError("Current password is wrong", 401)
+        # 400, not 401: the app logs the user out on any 401.
+        raise ApiError("Current password is wrong", 400)
 
     execute(
         "UPDATE users SET password_hash = %s WHERE user_id = %s",

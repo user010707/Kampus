@@ -99,4 +99,29 @@ abstract final class AuthMock {
   static const privacyTerms = 'Privacy & terms';
   static const logOut = 'Log out';
   static const version = 'Campusly 1.0.0';
+
+  // Edit profile (no Figma page yet)
+  static const editProfileTitle = 'Edit profile';
+  static const saveChanges = 'Save changes';
+  static const profileSaved = 'Profile updated';
+
+  // Change password (no Figma page yet)
+  static const changePasswordTitle = 'Change password';
+  static const currentPasswordLabel = 'Current password';
+  static const currentPasswordHint = 'Your password now';
+  static const newPasswordLabel = 'New password';
+  static const passwordRuleHint = 'At least 8 characters, with a number';
+  static const confirmPasswordLabel = 'Confirm new password';
+  static const confirmPasswordHint = 'Type it again';
+  static const updatePassword = 'Update password';
+  static const passwordsDontMatch = 'The new passwords don’t match';
+
+  // Reset password (no Figma page yet)
+  static const haveResetCode = 'I already have a reset link';
+  static const resetTitle = 'Set a new password';
+  static const resetBody =
+      'Paste the link from the reset email (or just the code\nafter token=), then choose a new password.';
+  static const resetCodeLabel = 'Reset link or code';
+  static const resetCodeHint = 'kampus://reset-password?token=...';
+  static const resetCodeMissing = 'Paste the link from the reset email';
 }

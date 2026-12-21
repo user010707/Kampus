@@ -140,11 +140,3 @@ CREATE TABLE event_change_logs (
     FOREIGN KEY (event_id) REFERENCES events(event_id),
     FOREIGN KEY (changed_by) REFERENCES users(user_id)
 );
-
--- Example categories
-INSERT INTO categories (name) VALUES
-('Technology'),
-('Arts'),
-('Social'),
-('Sports'),
-('Career');

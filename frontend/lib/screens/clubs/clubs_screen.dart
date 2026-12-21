@@ -1,10 +1,19 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/clubs_mock.dart';
+import '../../data/models/club.dart';
+import '../../services/api_client.dart';
+import '../../services/clubs_api.dart';
+import '../../services/events_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 
-/// Page 16. The Clubs tab.
+/// Page 16. The Clubs tab. Loads `GET /clubs`, filtered by the search text
+/// and the selected category chip. The chips are the categories from
+/// `GET /categories`.
 class ClubsScreen extends StatefulWidget {
   const ClubsScreen({super.key});
 
@@ -13,7 +22,69 @@ class ClubsScreen extends StatefulWidget {
 }
 
 class _ClubsScreenState extends State<ClubsScreen> {
-  int _selectedChip = 0;
+  List<String> _categories = const [];
+
+  /// null means All clubs.
+  String? _category;
+  String _search = '';
+  List<Club> _clubs = const [];
+  Timer? _searchDelay;
+
+  // Counts loads, so an older answer can't replace a newer one.
+  int _load = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+    _loadClubs();
+  }
+
+  @override
+  void dispose() {
+    _searchDelay?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final names = await EventsApi.categories();
+      if (mounted) setState(() => _categories = names);
+    } on ApiException {
+      // The clubs request shows the same problem, so stay quiet here.
+    }
+  }
+
+  Future<void> _loadClubs() async {
+    final load = ++_load;
+    try {
+      final clubs = await ClubsApi.clubs(search: _search, category: _category);
+      if (mounted && load == _load) setState(() => _clubs = clubs);
+    } on ApiException catch (e) {
+      if (mounted && load == _load) showMessage(context, e.message);
+    }
+  }
+
+  void _searchChanged(String text) {
+    _searchDelay?.cancel();
+    // Wait until typing pauses instead of asking on every letter.
+    _searchDelay = Timer(const Duration(milliseconds: 300), () {
+      _search = text.trim();
+      _loadClubs();
+    });
+  }
+
+  void _selectCategory(String? category) {
+    if (category == _category) return;
+    setState(() => _category = category);
+    _loadClubs();
+  }
+
+  Future<void> _openClub(Club club) async {
+    await Navigator.pushNamed(context, '/club', arguments: club.clubId);
+    // Following there changes the member count shown here.
+    if (mounted) _loadClubs();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,31 +107,38 @@ class _ClubsScreenState extends State<ClubsScreen> {
               lineHeight: 38,
             ),
             const SizedBox(height: 17.3),
-            const AppSearchField(hint: ClubsMock.searchHint, showFilter: true),
+            // The filter icon has no page of its own yet, so it does nothing.
+            AppSearchField(
+              hint: ClubsMock.searchHint,
+              showFilter: true,
+              onChanged: _searchChanged,
+            ),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (var i = 0; i < ClubsMock.chips.length; i++)
+                AppChip(
+                  ClubsMock.allClubs,
+                  selected: _category == null,
+                  onTap: () => _selectCategory(null),
+                ),
+                for (final name in _categories)
                   AppChip(
-                    ClubsMock.chips[i],
-                    selected: i == _selectedChip,
-                    onTap: () => setState(() => _selectedChip = i),
+                    name,
+                    selected: name == _category,
+                    onTap: () => _selectCategory(name),
                   ),
               ],
             ),
             const SizedBox(height: 18),
-            const SectionHeader(
+            SectionHeader(
               ClubsMock.listTitle,
-              action: ClubsMock.listCount,
+              action: ClubsMock.clubCount(_clubs.length),
             ),
             const SizedBox(height: 18.4),
-            for (final club in ClubsMock.clubs) ...[
-              _ClubRow(
-                club,
-                onTap: () => Navigator.pushNamed(context, '/club'),
-              ),
+            for (final club in _clubs) ...[
+              _ClubRow(club, onTap: () => _openClub(club)),
               const SizedBox(height: 16),
             ],
             const InfoBanner(
@@ -78,11 +156,12 @@ class _ClubsScreenState extends State<ClubsScreen> {
 class _ClubRow extends StatelessWidget {
   const _ClubRow(this.club, {required this.onTap});
 
-  final ClubRowMock club;
+  final Club club;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final icon = ClubsMock.iconFor(club.category);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -100,9 +179,9 @@ class _ClubRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: AppIcon(
-                club.icon,
-                size: club.iconWidth,
-                height: club.iconHeight,
+                icon.name,
+                size: icon.width,
+                height: icon.height,
                 color: AppColors.primary,
               ),
             ),
@@ -122,7 +201,7 @@ class _ClubRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   AppText(
-                    club.details,
+                    ClubsMock.clubDetails(club.category, club.memberCount),
                     11,
                     FontWeight.w400,
                     AppColors.textMuted,

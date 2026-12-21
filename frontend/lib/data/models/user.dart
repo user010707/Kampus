@@ -37,6 +37,17 @@ class AppUser {
 
   bool get isClubRepresentative => role == 'club_representative';
 
+  AppUser copyWith({String? fullName, String? studentId}) => AppUser(
+    userId: userId,
+    fullName: fullName ?? this.fullName,
+    email: email,
+    role: role,
+    studentId: studentId ?? this.studentId,
+    universityId: universityId,
+    clubId: clubId,
+    clubStatus: clubStatus,
+  );
+
   Map<String, dynamic> toJson() => {
     'user_id': userId,
     'full_name': fullName,
