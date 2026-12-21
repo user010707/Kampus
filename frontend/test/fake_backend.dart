@@ -373,6 +373,13 @@ class FakeBackend {
       request.url.queryParameters,
     );
     if (registrationAnswer != null) return registrationAnswer;
+    final checkInAnswer = _checkIn(
+      request.method,
+      path,
+      request.url.queryParameters,
+      body,
+    );
+    if (checkInAnswer != null) return checkInAnswer;
     final dashboardAnswer = _dashboard(request.method, path, request.url.query);
     if (dashboardAnswer != null) return dashboardAnswer;
     return _json({'error': 'Not found'}, 404);
@@ -583,5 +590,137 @@ class FakeBackend {
       }
     }
     return null;
+  }
+
+  // --- Check-in (endpoints 31 and 33) ---
+
+  /// Registered students per event id: endpoint 33's item fields plus
+  /// `check_in_time`, null while the student is absent.
+  final attendees = <int, List<Map<String, dynamic>>>{};
+
+  /// Endpoint 33's `limit`, small in tests so "Load more" can be tried.
+  int studentPageSize = 20;
+
+  Map<String, dynamic> addAttendee(
+    int eventId,
+    String name, {
+    String? studentId,
+    String? checkedInAt,
+  }) {
+    final list = attendees.putIfAbsent(eventId, () => []);
+    final attendee = <String, dynamic>{
+      'user_id': 100 + list.length,
+      'full_name': name,
+      'student_id': studentId,
+      'ticket_code': 'TKT-$eventId-${list.length + 1}',
+      'check_in_time': checkedInAt,
+    };
+    list.add(attendee);
+    return attendee;
+  }
+
+  /// Endpoints 31 and 33, and endpoint 32's counts for events with
+  /// [attendees]. Null when [path] is not one of them.
+  http.Response? _checkIn(
+    String method,
+    String path,
+    Map<String, String> query,
+    Map<String, dynamic> body,
+  ) {
+    if (method == 'POST' && path == '/check-in') {
+      final eventId = body['event_id'] as int;
+      final code = body['ticket_code'] as String;
+      final event = _findEvent('$eventId');
+      Map<String, dynamic>? attendee;
+      for (final a in attendees[eventId] ?? const <Map<String, dynamic>>[]) {
+        if (a['ticket_code'] == code) attendee = a;
+      }
+      if (attendee == null) {
+        return _json({
+          'result': 'invalid',
+          'message': "This QR code isn't valid for this event.",
+        });
+      }
+      final details = {
+        'student': {
+          'full_name': attendee['full_name'],
+          'student_id': attendee['student_id'],
+        },
+        'ticket_code': code,
+        'event_title': event?['title'],
+      };
+      if (attendee['check_in_time'] != null) {
+        return _json({
+          'result': 'already_checked_in',
+          'message': 'This ticket has already been used.',
+          ...details,
+          'first_check_in_time': attendee['check_in_time'],
+        });
+      }
+      attendee['check_in_time'] = '2026-12-17T09:41:00';
+      final (registered, checkedIn) = _attendanceCounts(eventId);
+      return _json({
+        'result': 'checked_in',
+        'message': "You're checked in!",
+        ...details,
+        'check_in_time': attendee['check_in_time'],
+        'checked_in_count': checkedIn,
+        'registered_count': registered,
+      });
+    }
+    final match = RegExp(r'^/events/(\d+)/(students|attendance)$')
+        .firstMatch(path);
+    final eventId = match == null ? null : int.parse(match.group(1)!);
+    if (method != 'GET' || eventId == null) return null;
+    if (!attendees.containsKey(eventId)) return null;
+    final (registered, checkedIn) = _attendanceCounts(eventId);
+    if (match!.group(2) == 'attendance') {
+      return _json({
+        'event_id': eventId,
+        'registered': registered,
+        'attended': checkedIn,
+        'absent': registered - checkedIn,
+        'attendance_rate': registered == 0
+            ? 0
+            : (checkedIn * 1000 / registered).round() / 10,
+        'most_checked_in_by': null,
+      });
+    }
+    final status = query['status'] ?? 'all';
+    final search = (query['search'] ?? '').toLowerCase();
+    final page = int.parse(query['page'] ?? '1');
+    final found = [
+      for (final a in attendees[eventId]!)
+        if ((status == 'all' ||
+                (status == 'checked_in') == (a['check_in_time'] != null)) &&
+            (search.isEmpty ||
+                '${a['full_name']} ${a['student_id'] ?? ''}'
+                    .toLowerCase()
+                    .contains(search)))
+          a,
+    ]..sort((a, b) => (a['full_name'] as String).compareTo(b['full_name']));
+    final start = (page - 1) * studentPageSize;
+    return _json({
+      'registered': registered,
+      'checked_in': checkedIn,
+      'absent': registered - checkedIn,
+      'page': page,
+      'has_more': found.length > start + studentPageSize,
+      'items': [
+        for (final a in found.skip(start).take(studentPageSize))
+          {
+            'user_id': a['user_id'],
+            'full_name': a['full_name'],
+            'student_id': a['student_id'],
+            'ticket_code': a['ticket_code'],
+            'status': a['check_in_time'] == null ? 'absent' : 'checked_in',
+          },
+      ],
+    });
+  }
+
+  (int, int) _attendanceCounts(int eventId) {
+    final list = attendees[eventId] ?? const <Map<String, dynamic>>[];
+    return (list.length, list.where((a) => a['check_in_time'] != null).length);
   }
 }
