@@ -12,6 +12,7 @@ import 'package:frontend/screens/check_in/scanner_screen.dart';
 import 'package:frontend/screens/dashboard/club_dashboard_screen.dart';
 import 'package:frontend/screens/discovery/discover_screen.dart';
 import 'package:frontend/screens/discovery/event_details_screen.dart';
+import 'package:frontend/screens/discovery/search_results_screen.dart';
 import 'package:frontend/screens/registration/my_events_screen.dart';
 import 'package:frontend/services/api_client.dart';
 import 'package:frontend/services/discovery_api.dart';
@@ -1430,6 +1431,129 @@ void main() {
       expect(backend.requests.last.url.queryParameters['page'], '2');
       expect(find.text('Showing 3 of 3'), findsOneWidget);
       expect(find.text('Load more students'), findsNothing);
+    });
+  });
+
+  group('links between screens', () {
+    Future<void> logIn({bool rep = false}) => Session.start({
+      'token': 'token-1',
+      'user': {
+        'user_id': 1,
+        'full_name': 'Alex Morgan',
+        'email': 'alex@nile.edu',
+        'role': rep ? 'club_representative' : 'student',
+        'student_id': rep ? null : '202601248',
+        'university_id': 1,
+        'club_id': rep ? 2 : null,
+        'club_status': rep ? 'approved' : null,
+      },
+    });
+
+    setUp(() {
+      backend
+        ..addClub('Robotics')
+        ..addClub('Innovation Society', members: 642);
+      backend.addUpcomingEvent(
+        2,
+        'Campus Innovation Summit',
+        '2027-01-10T10:00:00',
+      );
+      backend.addEvent('Campus Innovation Summit', location: 'Main Auditorium');
+    });
+
+    testWidgets('the heart saves the event and Saved events lists it', (
+      t,
+    ) async {
+      await logIn();
+      await openAt(t, Routes.profile);
+      await tapText(t, 'Saved events');
+      expect(find.byType(SearchResultsScreen), findsOneWidget);
+      expect(backend.requests.last.url.path, '/api/events/saved');
+      expect(find.text('Nothing saved yet.'), findsOneWidget);
+
+      navigatorKey.currentState!.pushNamed(Routes.event, arguments: 1);
+      await t.pumpAndSettle();
+      final heart = find.byWidgetPredicate(
+        (w) => w is AppIcon && w.name == 'heart_small',
+      );
+      await t.tap(heart);
+      await t.pumpAndSettle();
+      expect(backend.requests.last.method, 'POST');
+      expect(backend.requests.last.url.path, '/api/events/1/save');
+      expect(heart, findsNothing);
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+
+      navigatorKey.currentState!.pop();
+      await t.pumpAndSettle();
+      navigatorKey.currentState!.pushNamed(Routes.savedEvents);
+      await t.pumpAndSettle();
+      expect(find.text('Campus Innovation Summit'), findsOneWidget);
+      expect(find.text('1 event'), findsOneWidget);
+
+      // Unsaving from the details page.
+      navigatorKey.currentState!.pushNamed(Routes.event, arguments: 1);
+      await t.pumpAndSettle();
+      await t.tap(find.byIcon(Icons.favorite));
+      await t.pumpAndSettle();
+      expect(backend.requests.last.method, 'DELETE');
+      expect(backend.events.first['is_saved'], isFalse);
+    });
+
+    testWidgets('See all on a club opens its events for students', (t) async {
+      await logIn();
+      await openAt(t, Routes.clubs);
+      await tapText(t, 'Innovation Society');
+      await tapText(t, 'See all');
+      expect(find.byType(SearchResultsScreen), findsOneWidget);
+      final call = backend.requests
+          .lastWhere((r) => r.url.path == '/api/events')
+          .url;
+      expect(call.queryParameters['club_id'], '2');
+    });
+
+    testWidgets('See all on their own club opens Manage events for reps', (
+      t,
+    ) async {
+      await logIn(rep: true);
+      await openAt(t, Routes.club);
+      await tapText(t, 'See all');
+      expect(find.text('Manage events'), findsWidgets);
+    });
+
+    testWidgets('the report event row switches events', (t) async {
+      await logIn(rep: true);
+      backend.events.clear();
+      backend
+        ..addEvent(
+          'Old Talk',
+          status: 'completed',
+          eventDate: '2026-01-10T10:00:00',
+        )
+        ..addEvent(
+          'Spring Fair',
+          status: 'completed',
+          eventDate: '2026-03-10T10:00:00',
+        );
+      for (final id in [1, 2]) {
+        backend.attendance[id] = {
+          'event_id': id,
+          'registered': id * 10,
+          'attended': id * 5,
+          'absent': id * 5,
+          'attendance_rate': 50.0,
+          'most_checked_in_by': null,
+        };
+      }
+      await openAt(t, Routes.reports);
+      expect(find.text('Spring Fair'), findsOneWidget);
+      expect(find.text('20'), findsOneWidget);
+      await t.tap(find.text('Spring Fair'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Old Talk'));
+      await t.pumpAndSettle();
+      expect(backend.requests.last.url.path, '/api/events/1/attendance');
+      expect(find.text('Old Talk'), findsOneWidget);
+      expect(find.text('10'), findsOneWidget);
     });
   });
 }

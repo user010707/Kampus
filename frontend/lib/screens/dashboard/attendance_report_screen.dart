@@ -22,7 +22,8 @@ TextStyle _ts(double size, FontWeight w, Color c, {double? lineHeight}) =>
 /// Page 30: attendance report (Reports tab). Shows the [Event] passed as the
 /// route argument, or else the club's latest event that has started, with
 /// `GET /events/<event_id>/attendance`.
-/// The event row and the Export button do nothing.
+/// The event row lists the club's started events to pick another one.
+/// Export does nothing.
 class AttendanceReportScreen extends StatefulWidget {
   const AttendanceReportScreen({super.key});
 
@@ -33,6 +34,7 @@ class AttendanceReportScreen extends StatefulWidget {
 class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   Event? _event;
   Attendance? _data;
+  List<Event> _started = const [];
 
   @override
   void initState() {
@@ -45,25 +47,75 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   Future<void> _load() async {
     try {
       final argument = ModalRoute.of(context)?.settings.arguments;
-      final event = argument is Event ? argument : await _latestStartedEvent();
-      if (event == null) return;
-      final data = await DashboardApi.attendance(event.eventId);
-      if (mounted) {
-        setState(() {
-          _event = event;
-          _data = data;
-        });
-      }
+      final started = await _startedEvents();
+      if (mounted) setState(() => _started = started);
+      final event = argument is Event
+          ? argument
+          : (started.isEmpty ? null : started.first);
+      if (event != null) await _show(event);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  Future<void> _show(Event event) async {
+    final data = await DashboardApi.attendance(event.eventId);
+    if (mounted) {
+      setState(() {
+        _event = event;
+        _data = data;
+      });
+    }
+  }
+
+  /// The event row: a sheet with the started events, newest first.
+  Future<void> _pickEvent() async {
+    if (_started.length < 2) return;
+    final picked = await showModalBottomSheet<Event>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            for (final e in _started)
+              ListTile(
+                title: Text(
+                  e.title,
+                  style: _ts(14, FontWeight.w600, AppColors.text),
+                ),
+                subtitle: Text(
+                  formatEventDay(e.eventDate),
+                  style: _ts(11, FontWeight.w400, AppColors.textMuted),
+                ),
+                trailing: e.eventId == _event?.eventId
+                    ? const AppIcon('check', size: 14, color: AppColors.primary)
+                    : null,
+                onTap: () => Navigator.pop(context, e),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted || picked.eventId == _event?.eventId) {
+      return;
+    }
+    try {
+      await _show(picked);
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message);
     }
   }
 
   /// The ended events and the published ones (which include any event
-  /// happening now). The latest that has started, or null.
-  Future<Event?> _latestStartedEvent() async {
+  /// happening now) that have started, latest first.
+  Future<List<Event>> _startedEvents() async {
     final clubId = Session.user.value?.clubId;
-    if (clubId == null) return null;
+    if (clubId == null) return const [];
     final now = DateTime.now();
     final events =
         [
@@ -71,7 +123,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
             ...await EventsApi.clubEvents(clubId, 'published'),
           ].where((e) => !e.eventDate.isAfter(now)).toList()
           ..sort((a, b) => b.eventDate.compareTo(a.eventDate));
-    return events.isEmpty ? null : events.first;
+    return events;
   }
 
   @override
@@ -88,43 +140,47 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
               children: [
                 const SizedBox(height: 18),
                 // Event picker row
-                AppCard(
-                  padding: const EdgeInsets.fromLTRB(14, 15, 15, 16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              event.title,
-                              style: _ts(14, FontWeight.w600, AppColors.text),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              [
-                                formatEventDay(event.eventDate),
-                                ?event.location,
-                              ].join(' · '),
-                              style: _ts(
-                                11,
-                                FontWeight.w400,
-                                AppColors.textMuted,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _pickEvent,
+                  child: AppCard(
+                    padding: const EdgeInsets.fromLTRB(14, 15, 15, 16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                event.title,
+                                style: _ts(14, FontWeight.w600, AppColors.text),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 8),
+                              Text(
+                                [
+                                  formatEventDay(event.eventDate),
+                                  ?event.location,
+                                ].join(' · '),
+                                style: _ts(
+                                  11,
+                                  FontWeight.w400,
+                                  AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18),
-                        child: AppIcon(
-                          'chevron_down',
-                          size: 9,
-                          color: AppColors.primary,
+                        Padding(
+                          padding: const EdgeInsets.only(top: 18),
+                          child: AppIcon(
+                            'chevron_down',
+                            size: 9,
+                            color: AppColors.primary,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

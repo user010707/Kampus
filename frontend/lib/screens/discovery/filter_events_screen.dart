@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/discovery_mock.dart';
 import '../../data/models/club.dart';
@@ -171,38 +171,43 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
   Widget _clubOption(String label, Club? club) {
     final selected = _clubId == club?.clubId;
 
-    return GestureDetector(
-      onTap: () => _change(() {
-        _club = club;
-        _clubId = club?.clubId;
-      }),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        child: Row(
-          children: [
-            Container(
-              width: 19,
-              height: 19,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? AppColors.primary : AppColors.border,
-                  width: selected ? 6 : 1.5,
+    // As drawn: a white card per club, with the radio on the right.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _change(() {
+          _club = club;
+          _clubId = club?.clubId;
+        }),
+        child: AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+          child: Row(
+            children: [
+              Expanded(
+                child: AppText(
+                  label,
+                  13,
+                  FontWeight.w400,
+                  AppColors.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AppText(
-                label,
-                13,
-                selected ? FontWeight.w600 : FontWeight.w400,
-                AppColors.text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              const SizedBox(width: 12),
+              Container(
+                width: 13,
+                height: 13,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? AppColors.primary : null,
+                  border: selected
+                      ? null
+                      : Border.all(color: AppColors.textMuted, width: 1.3),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -291,24 +296,15 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
               child: Row(
                 children: [
-                  const AppIcon(
-                    'calendar',
-                    size: 18,
-                    color: AppColors.textMuted,
-                  ),
-                  const SizedBox(width: 11),
+                  const AppIcon('calendar', size: 17, color: AppColors.primary),
+                  const SizedBox(width: 13),
                   Expanded(
                     child: AppText(
                       _rangeText,
                       13,
-                      FontWeight.w500,
+                      FontWeight.w400,
                       AppColors.text,
                     ),
-                  ),
-                  const AppIcon(
-                    'chevron_right',
-                    size: 17,
-                    color: AppColors.iconMuted,
                   ),
                 ],
               ),
@@ -323,12 +319,12 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
             FontWeight.w700,
             AppColors.text,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
 
           _clubOption(DiscoveryMock.allClubs, null),
           for (final club in _clubs) _clubOption(club.name, club),
 
-          const SizedBox(height: 24),
+          const SizedBox(height: 4),
 
           AppButton(
             _count == null ? '' : DiscoveryMock.showEvents(_count!),

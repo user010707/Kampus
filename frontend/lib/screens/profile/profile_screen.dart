@@ -244,7 +244,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             iconHeight: 19,
             label: AuthMock.savedEvents,
             value: p == null ? null : _count(p.savedCount, 'saved', 'saved'),
-            onTap: () {},
+            onTap: () async {
+              await Navigator.pushNamed(context, '/saved');
+              // Unsaving there changes the count here.
+              if (mounted) _load();
+            },
           ),
           const SizedBox(height: 18),
           MenuRow(
