@@ -1,21 +1,14 @@
-// Text and numbers shown on the club screens.
-// Replace with API data later.
+// Fixed text on the club and event screens. Clubs and events themselves come
+// from the API.
 
-/// One row in the Clubs list.
-class ClubRowMock {
-  const ClubRowMock({
-    required this.icon,
-    required this.iconWidth,
-    required this.iconHeight,
-    required this.name,
-    required this.details,
-  });
+/// The purple icon of a club. The design has icons for technology, arts and
+/// music clubs only, so other clubs get the people icon.
+class ClubIcon {
+  const ClubIcon(this.name, this.width, this.height);
 
-  final String icon;
-  final double iconWidth;
-  final double iconHeight;
   final String name;
-  final String details;
+  final double width;
+  final double height;
 }
 
 abstract final class ClubsMock {
@@ -23,78 +16,75 @@ abstract final class ClubsMock {
   static const clubsTitle = 'Find your people';
   static const clubsHeading = 'Big interests.\nYour kind of community.';
   static const searchHint = 'Search clubs';
-  static const chips = ['All clubs', 'Tech', 'Creative', 'Social'];
+
+  /// The first chip. The other chips are the categories from the server.
+  static const allClubs = 'All clubs';
   static const listTitle = 'Clubs on campus';
-  static const listCount = '24 clubs';
-  static const clubs = [
-    ClubRowMock(
-      icon: 'code',
-      iconWidth: 24,
-      iconHeight: 20,
-      name: 'Innovation Society',
-      details: 'Technology · 642 members',
-    ),
-    ClubRowMock(
-      icon: 'pencil',
-      iconWidth: 19,
-      iconHeight: 20,
-      name: 'Design Collective',
-      details: 'Arts & design · 318 members',
-    ),
-    ClubRowMock(
-      icon: 'music',
-      iconWidth: 20,
-      iconHeight: 21,
-      name: 'Campus Music Society',
-      details: 'Music · 426 members',
-    ),
-  ];
+  static String clubCount(int count) =>
+      count == 1 ? '1 club' : '$count clubs';
+  static String memberCount(int count) =>
+      count == 1 ? '1 member' : '$count members';
+
+  /// "Technology · 642 members", or only the members without a category.
+  static String clubDetails(String? category, int members) => category == null
+      ? memberCount(members)
+      : '$category · ${memberCount(members)}';
+  static ClubIcon iconFor(String? category) {
+    final name = (category ?? '').toLowerCase();
+    if (name.contains('tech')) return const ClubIcon('code', 24, 20);
+    if (name.contains('art') || name.contains('design')) {
+      return const ClubIcon('pencil', 19, 20);
+    }
+    if (name.contains('music')) return const ClubIcon('music', 20, 21);
+    return const ClubIcon('users', 22, 20);
+  }
+
   static const clubsBannerTitle = 'There’s a place for every interest.';
   static const clubsBannerBody = 'Explore a club. Find an event. Feel at home.';
 
   // Club details (page 17)
   static const detailsTitle = 'Club details';
   static const coverImage = 'innovation_summit.jpg';
-  static const clubName = 'Innovation Society';
-  static const clubCategory = 'Technology & entrepreneurship';
-  static const members = '642';
   static const membersLabel = 'Members';
-  static const events = '12';
   static const eventsLabel = 'Events';
-  static const founded = '2021';
   static const foundedLabel = 'Founded';
+  static const unknownYear = '–';
   static const follow = 'Follow club';
+
+  /// Not in the design, which has no "following" state.
+  static const following = 'Following';
   static const aboutTitle = 'Built for the curious';
-  static const aboutBody =
-      'We bring together thinkers, makers, and future founders. '
-      'Join us for inspiring talks, hands-on sessions, '
-      'and a community that builds together.';
   static const upcomingEvents = 'Upcoming events';
   static const seeAll = 'See all';
-  static const eventDate = 'DEC 17 · 10:00 AM';
-  static const eventTitle = 'Campus Innovation Summit';
-  static const eventSubtitle = 'Innovation Society · Free';
+  static const clubNotFound = 'This club could not be opened';
+
+  /// "Innovation Society · Free" under an event.
+  static String eventSubtitle(String clubName, double price) {
+    if (price == 0) return '$clubName · Free';
+    final shown = price == price.roundToDouble()
+        ? price.toStringAsFixed(0)
+        : price.toStringAsFixed(2);
+    return '$clubName · $shown';
+  }
 
   // Club profile (page 21)
   static const profileTitle = 'Club profile';
   static const preview = 'Preview';
   static const changeCover = 'Change cover photo';
   static const nameLabel = 'Club name';
+  static const nameHint = 'Your club’s name';
   static const categoryLabel = 'Category';
-  static const categories = [
-    'Technology',
-    'Arts',
-    'Social',
-    'Sports',
-    'Career',
-  ];
+  static const clubCategoryHint = 'Choose a category';
   static const aboutLabel = 'About your club';
-  static const aboutValue =
-      'We bring together thinkers, makers, and future founders.';
+  static const aboutHint = 'What does your club do?';
   static const emailLabel = 'Contact email';
-  static const emailValue = 'innovation@northbridge.edu';
+  static const emailHint = 'club@university.edu';
   static const linkLabel = 'Instagram or website';
-  static const linkValue = '@northbridge.innovation';
+  static const linkHint = '@yourclub or a link';
+  static const profileSaved = 'Club profile saved';
+  static const notClubMember = 'Your account is not linked to a club yet';
+  static String profileBannerFor(String university) =>
+      'Your club profile is visible to all students at $university.';
   static const profileBannerTitle = 'Make a great first impression';
   static const profileBannerBody =
       'Your club profile is visible to all students at Northbridge University.';
