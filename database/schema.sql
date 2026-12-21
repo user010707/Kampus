@@ -25,15 +25,16 @@ CREATE TABLE categories (
 CREATE TABLE clubs (
     club_id INT AUTO_INCREMENT PRIMARY KEY,
     university_id INT NOT NULL,
-    category_id INT NULL,
     name VARCHAR(100) NOT NULL,
     description TEXT,
+    approval_status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
+    category_id INT NULL,
     contact_email VARCHAR(100) NULL,
     social_link VARCHAR(150) NULL,
     founded_year INT NULL,
-    approval_status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
     FOREIGN KEY (university_id) REFERENCES universities(university_id),
-    FOREIGN KEY (category_id) REFERENCES categories(category_id)
+    CONSTRAINT fk_clubs_category
+        FOREIGN KEY (category_id) REFERENCES categories(category_id)
 );
 
 CREATE TABLE club_members (
