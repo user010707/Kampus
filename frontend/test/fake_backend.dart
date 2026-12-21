@@ -360,6 +360,105 @@ class FakeBackend {
       body,
     );
     if (eventAnswer != null) return eventAnswer;
+    final registrationAnswer = _registrations(
+      request.method,
+      path,
+      request.url.queryParameters,
+    );
+    if (registrationAnswer != null) return registrationAnswer;
     return _json({'error': 'Not found'}, 404);
+  }
+
+  // --- Registration and tickets (endpoints 27 to 30) ---
+
+  /// The student's registrations, in the shape of endpoint 28's items.
+  final registrations = <Map<String, dynamic>>[];
+  int eventsAttended = 0;
+  int clubsExplored = 0;
+
+  /// [past] puts it in the Past tab. Uses the club 2 event shape of [addEvent].
+  Map<String, dynamic> addRegistration(
+    String title, {
+    String eventDate = '2026-12-17T10:00:00',
+    String? location = 'Main Auditorium',
+    bool past = false,
+    bool attended = false,
+  }) {
+    final id = registrations.length + 41;
+    final event = addEvent(
+      title,
+      eventDate: eventDate,
+      endDate: null,
+      location: location,
+    )..addAll({'is_registered': true, 'registration_id': id});
+    final registration = <String, dynamic>{
+      'registration_id': id,
+      'ticket_code': 'TKT-2026-${id.toString().padLeft(6, '0')}',
+      'status': 'confirmed',
+      'attended': attended,
+      'event': event,
+      'past': past,
+    };
+    registrations.add(registration);
+    return registration;
+  }
+
+  Map<String, dynamic>? _findRegistration(String id) {
+    for (final registration in registrations) {
+      if (registration['registration_id'] == int.parse(id)) return registration;
+    }
+    return null;
+  }
+
+  http.Response? _registrations(
+    String method,
+    String path,
+    Map<String, String> query,
+  ) {
+    final ticket = RegExp(r'^/registrations/(\d+)$').firstMatch(path);
+    if (method == 'GET' && path == '/registrations/mine') {
+      final past = query['when'] == 'past';
+      return _json({
+        'stats': {
+          'events_attended': eventsAttended,
+          'clubs_explored': clubsExplored,
+        },
+        'items': [
+          for (final r in registrations)
+            if (r['past'] == past && r['status'] == 'confirmed')
+              Map.of(r)..remove('past'),
+        ],
+      });
+    }
+    if (ticket != null) {
+      final registration = _findRegistration(ticket.group(1)!);
+      if (registration == null) {
+        return _json({'error': 'Registration not found'}, 404);
+      }
+      if (method == 'GET') {
+        return _json({
+          'registration_id': registration['registration_id'],
+          'ticket_code': registration['ticket_code'],
+          'qr_data': registration['ticket_code'],
+          'status': registration['status'],
+          'checked_in': registration['attended'],
+          'student': {'full_name': 'Alex Morgan', 'student_id': '202601248'},
+          'university': 'Northbridge University',
+          'event': registration['event'],
+        });
+      }
+      if (method == 'DELETE') {
+        if (registration['past'] == true) {
+          return _json({'error': 'This event has already started'}, 400);
+        }
+        registration['status'] = 'cancelled';
+        return _json({
+          'registration_id': registration['registration_id'],
+          'status': 'cancelled',
+          'message': 'Registration cancelled',
+        });
+      }
+    }
+    return null;
   }
 }
