@@ -31,6 +31,12 @@ def create_app():
     from app.routes.categories import categories_bp
     app.register_blueprint(categories_bp, url_prefix="/api")
 
+    # Member 5: check-in, attendance and the club dashboard
+    from app.routes.check_in import check_in_bp
+    from app.routes.dashboard import dashboard_bp
+    app.register_blueprint(check_in_bp, url_prefix="/api")
+    app.register_blueprint(dashboard_bp, url_prefix="/api")
+
     # Member 1: authentication, profile and settings
     from app.routes.auth import auth_bp
     from app.routes.profile import profile_bp
