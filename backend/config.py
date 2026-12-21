@@ -12,6 +12,8 @@ class Config:
     MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD", "")
     MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "kampus")
     MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3306"))
+    # Set MYSQL_SSL=true for TiDB Cloud, which only accepts encrypted connections.
+    MYSQL_SSL = os.getenv("MYSQL_SSL", "").lower() in ("1", "true", "yes")
 
     # Signs the login tokens. Without one in .env we use a random key, so
     # everybody is logged out each time the server restarts.

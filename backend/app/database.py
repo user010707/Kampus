@@ -6,12 +6,21 @@ from config import Config
 
 
 def get_db_connection():
+    options = {}
+    if Config.MYSQL_SSL:
+        options = {
+            "ssl_ca": "/etc/ssl/certs/ca-certificates.crt",
+            "ssl_verify_cert": True,
+            "ssl_verify_identity": True,
+            "time_zone": "+02:00",  # Egypt winter time
+        }
     return mysql.connector.connect(
         host=Config.MYSQL_HOST,
         user=Config.MYSQL_USER,
         password=Config.MYSQL_PASSWORD,
         database=Config.MYSQL_DATABASE,
         port=Config.MYSQL_PORT,
+        **options,
     )
 
 
