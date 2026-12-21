@@ -27,6 +27,10 @@ def create_app():
     from app.routes.events import events_bp
     app.register_blueprint(events_bp, url_prefix="/api")
 
+    # Categories, for the category dropdowns and chips
+    from app.routes.categories import categories_bp
+    app.register_blueprint(categories_bp, url_prefix="/api")
+
     # Member 1: authentication, profile and settings
     from app.routes.auth import auth_bp
     from app.routes.profile import profile_bp

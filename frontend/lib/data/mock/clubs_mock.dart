@@ -99,4 +99,81 @@ abstract final class ClubsMock {
   static const profileBannerBody =
       'Your club profile is visible to all students at Northbridge University.';
   static const saveChanges = 'Save changes';
+
+  // Create an event (page 22). Category and Save changes are shared above.
+  static const createTitle = 'Create an event';
+  static const saveDraft = 'Save draft';
+  static const addCover = 'Add an event cover';
+  static const coverSize = '1200 × 600 px';
+  static const eventTitleLabel = 'Event title';
+  static const eventTitleHint = 'Give your event a great name';
+  static const descriptionLabel = 'Description';
+  static const descriptionHint = 'What will students love about this event?';
+  static const categoryHint = 'Choose a category';
+  static const dateLabel = 'Date';
+  static const dateHint = 'Select date';
+  static const timeLabel = 'Time';
+  static const timeHint = 'Start – end';
+  static const venueLabel = 'Venue';
+  static const venueHint = 'Building, room, or meeting link';
+  static const capacityLabel = 'Capacity';
+  static const capacityHint = 'Number of spots';
+  static const admissionLabel = 'Admission';
+  static const admissionOptions = ['Free entry'];
+  static const createNote = 'Published events are visible to your university.';
+  static const publish = 'Publish event';
+
+  // Messages for problems the form finds before sending.
+  static const needDate = 'Choose a date for the event';
+  static const needTime = 'Choose a start and end time';
+  static const capacityNotNumber = 'Capacity must be a number';
+
+  // Edit event (page 23)
+  static const editTitle = 'Edit event';
+  static const cancel = 'Cancel';
+  static String capacityValue(int capacity) => '$capacity students';
+  static String editNote(int registered) => registered == 1
+      ? '1 student will be notified of important changes.'
+      : '$registered students will be notified of important changes.';
+
+  // Manage events (page 24)
+  static const manageTitle = 'Manage events';
+  static const createEvent = '+  Create event';
+  static const manageTabs = ['Published', 'Drafts', 'Past'];
+
+  /// The `status` value the backend expects for each tab above.
+  static const manageTabStatuses = ['published', 'draft', 'past'];
+  static const statusBadges = {
+    'published': 'Published',
+    'draft': 'Draft',
+    'completed': 'Completed',
+    'cancelled': 'Cancelled',
+  };
+  static const editEvent = 'Edit event';
+  static const students = 'Students';
+  static const noClub = 'Your account is not linked to a club yet';
+
+  /// Events have no cover photo yet (Docs/API.md, open question 6), so the
+  /// cards take turns using the design's photos.
+  static const eventCovers = ['innovation_summit.jpg', 'design_workshop.jpg'];
+  static String registered(int count, int? capacity) => capacity == null
+      ? '$count registered'
+      : '$count / $capacity registered';
+
+  // Delete event (page 25)
+  static const deleteTitle = 'Delete event';
+  static const deleteHeading = 'Delete this event?';
+  static String deleteBody(int registered) =>
+      'This will permanently remove the event and invalidate all $registered '
+      'registered students’ tickets.';
+  static const deleteWarningTitle = 'This action can’t be undone.';
+  static const deleteWarningBody =
+      'Registered students will receive a cancellation notification.';
+  static const keepEvent = 'Keep event';
+  static const deleteEvent = 'Delete event';
+  // The footer is split around the "Edit your event" link. The line break is
+  // where the design has it: without it "without" would fit on line one.
+  static const deleteFooterStart = 'Need to update the details instead? ';
+  static const deleteFooterLink = 'Edit your event';
+  static const deleteFooterEnd = '\nwithout losing registrations.';
 }
