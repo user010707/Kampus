@@ -140,3 +140,18 @@ String formatTicketDate(DateTime date) =>
     '${_dayNames[date.weekday - 1].substring(0, 3).toUpperCase()}, '
     '${_months[date.month - 1].toUpperCase()} ${date.day} · '
     '${formatClockTime(date)}';
+
+/// Thu, Dec 17 · 10:00 AM – 4:00 PM. The end shows its day too when the
+/// event ends on another day.
+String formatEventSpan(DateTime start, DateTime? end) {
+  final day = formatLongDay(start).split(', ');
+  final first = '${day[0].substring(0, 3)}, '
+      '${_months[start.month - 1]} ${start.day} · ${formatClockTime(start)}';
+  if (end == null) return first;
+  final sameDay = end.year == start.year &&
+      end.month == start.month &&
+      end.day == start.day;
+  return sameDay
+      ? '$first – ${formatClockTime(end)}'
+      : '$first – ${_months[end.month - 1]} ${end.day}, ${formatClockTime(end)}';
+}

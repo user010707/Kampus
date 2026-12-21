@@ -6,8 +6,11 @@ import 'package:frontend/data/models/event.dart';
 import 'package:frontend/routes.dart';
 import 'package:frontend/screens/check_in/scanner_screen.dart';
 import 'package:frontend/screens/dashboard/club_dashboard_screen.dart';
+import 'package:frontend/screens/discovery/discover_screen.dart';
+import 'package:frontend/screens/discovery/event_details_screen.dart';
 import 'package:frontend/screens/registration/my_events_screen.dart';
 import 'package:frontend/services/api_client.dart';
+import 'package:frontend/services/discovery_api.dart';
 import 'package:frontend/services/session.dart';
 import 'package:frontend/theme/app_theme.dart';
 import 'package:frontend/widgets/common.dart';
@@ -74,14 +77,22 @@ void main() {
     await t.enterText(field('Create a strong password'), 'secret123');
     await tapText(t, 'Create student account');
 
-    expect(backend.lastBody(), {
-      'full_name': 'Sara Ali',
-      'email': 'sara@nile.edu',
-      'student_id': 'S100',
-      'university_id': 1,
-      'password': 'secret123',
-    });
-    expect(find.text('DiscoverScreen'), findsOneWidget);
+    // Discover loads its data after sign-up, so pick the sign-up request.
+    expect(
+      jsonDecode(
+        backend.requests
+            .singleWhere((r) => r.url.path == '/api/auth/register/student')
+            .body,
+      ),
+      {
+        'full_name': 'Sara Ali',
+        'email': 'sara@nile.edu',
+        'student_id': 'S100',
+        'university_id': 1,
+        'password': 'secret123',
+      },
+    );
+    expect(find.byType(DiscoverScreen), findsOneWidget);
     expect(Session.user.value?.fullName, 'Sara Ali');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('auth_token'), 'token-1');
@@ -296,7 +307,7 @@ void main() {
       await t.pumpWidget(const App());
       await t.pump(const Duration(seconds: 3));
       await t.pumpAndSettle();
-      expect(find.text('DiscoverScreen'), findsOneWidget);
+      expect(find.byType(DiscoverScreen), findsOneWidget);
     });
   });
 
@@ -360,7 +371,11 @@ void main() {
         description: 'We bring together thinkers.',
         foundedYear: 2021,
       );
-      backend.addUpcomingEvent(1, 'Campus Innovation Summit', '2027-12-17T10:00:00');
+      backend.addUpcomingEvent(
+        1,
+        'Campus Innovation Summit',
+        '2027-12-17T10:00:00',
+      );
       await openAt(t, Routes.clubs);
       await tapText(t, 'Innovation Society');
 
@@ -475,7 +490,9 @@ void main() {
       });
     });
 
-    final trash = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'trash');
+    final trash = find.byWidgetPredicate(
+      (w) => w is AppIcon && w.name == 'trash',
+    );
     String day(DateTime d) =>
         '${d.year}-${d.month.toString().padLeft(2, '0')}-'
         '${d.day.toString().padLeft(2, '0')}';
@@ -485,8 +502,10 @@ void main() {
         ..addEvent('Campus Innovation Summit', registered: 248, capacity: 300)
         ..addEvent('Open Mic', status: 'draft');
       await openAt(t, Routes.manageEvents);
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/clubs/2/events?status=published');
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/clubs/2/events?status=published',
+      );
       expect(find.text('Campus Innovation Summit'), findsOneWidget);
       expect(find.text('248 / 300 registered'), findsOneWidget);
       expect(find.text('JAN 10 · 10:00 AM'), findsOneWidget);
@@ -544,26 +563,28 @@ void main() {
       expect(find.text('Manage events'), findsOneWidget);
     });
 
-    testWidgets('create event checks the date first, then shows server errors',
-        (t) async {
-      await openAt(t, Routes.manageEvents);
-      await tapText(t, '+  Create event');
-      await tapText(t, 'Publish event');
-      expect(find.text('Choose a date for the event'), findsOneWidget);
-      expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+    testWidgets(
+      'create event checks the date first, then shows server errors',
+      (t) async {
+        await openAt(t, Routes.manageEvents);
+        await tapText(t, '+  Create event');
+        await tapText(t, 'Publish event');
+        expect(find.text('Choose a date for the event'), findsOneWidget);
+        expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
 
-      await tapText(t, 'Select date');
-      await tapText(t, 'OK');
-      await tapText(t, 'Publish event');
-      expect(find.text('Choose a start and end time'), findsOneWidget);
+        await tapText(t, 'Select date');
+        await tapText(t, 'OK');
+        await tapText(t, 'Publish event');
+        expect(find.text('Choose a start and end time'), findsOneWidget);
 
-      await tapText(t, 'Start – end');
-      await tapText(t, 'OK');
-      await tapText(t, 'OK');
-      await tapText(t, 'Publish event');
-      expect(find.text('Title is required'), findsOneWidget);
-      expect(find.text('Create an event'), findsOneWidget);
-    });
+        await tapText(t, 'Start – end');
+        await tapText(t, 'OK');
+        await tapText(t, 'OK');
+        await tapText(t, 'Publish event');
+        expect(find.text('Title is required'), findsOneWidget);
+        expect(find.text('Create an event'), findsOneWidget);
+      },
+    );
 
     testWidgets('edit event is pre-filled and sends the changes', (t) async {
       backend.addEvent(
@@ -696,9 +717,14 @@ void main() {
     testWidgets('upcoming shows the next event, then the others', (t) async {
       addDesignedEvents();
       await openAt(t, Routes.myEvents);
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/registrations/mine?when=upcoming');
-      expect(find.text('Your next campus moment is December 17.'), findsOneWidget);
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/registrations/mine?when=upcoming',
+      );
+      expect(
+        find.text('Your next campus moment is December 17.'),
+        findsOneWidget,
+      );
       expect(find.text('CONFIRMED  ·  DEC 17, 10:00 AM'), findsOneWidget);
       expect(find.text('Campus Innovation Summit'), findsOneWidget);
       expect(find.text('Main Auditorium · Innovation Society'), findsOneWidget);
@@ -714,8 +740,10 @@ void main() {
       addDesignedEvents();
       await openAt(t, Routes.myEvents);
       await tapText(t, 'Past');
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/registrations/mine?when=past');
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/registrations/mine?when=past',
+      );
       expect(find.text('Good times, kept here.'), findsOneWidget);
       expect(find.text('NOV 28 · 3:00 PM'), findsOneWidget);
       expect(find.text('Attended · Innovation Society'), findsOneWidget);
@@ -735,22 +763,29 @@ void main() {
       addDesignedEvents();
       await openAt(t, Routes.myEvents);
       await tapText(t, 'View QR ticket');
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/registrations/41');
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/registrations/41',
+      );
       expect(find.text('You’re registered'), findsOneWidget);
       expect(find.text('THU, DEC 17 · 10:00 AM'), findsOneWidget);
-      expect(find.text('Main Auditorium · Northbridge University'), findsOneWidget);
+      expect(
+        find.text('Main Auditorium · Northbridge University'),
+        findsOneWidget,
+      );
       expect(find.text('Alex Morgan'), findsOneWidget);
       expect(find.text('Student ID 202601248'), findsOneWidget);
       expect(find.text('TKT-2026-000041'), findsOneWidget);
       // The QR is keyed by the text it draws.
-      expect(t.widget<QrImageView>(find.byType(QrImageView)).key,
-          const ValueKey('TKT-2026-000041'));
+      expect(
+        t.widget<QrImageView>(find.byType(QrImageView)).key,
+        const ValueKey('TKT-2026-000041'),
+      );
 
       await tapText(t, 'View event details');
-      expect(find.text('EventDetailsScreen'), findsOneWidget);
+      expect(find.byType(EventDetailsScreen), findsOneWidget);
       expect(
-        ModalRoute.of(t.element(find.text('EventDetailsScreen')))!
+        ModalRoute.of(t.element(find.byType(EventDetailsScreen)))!
             .settings
             .arguments,
         backend.registrations.first['event']['event_id'],
@@ -761,8 +796,10 @@ void main() {
       addDesignedEvents();
       await openAt(t, Routes.myEvents);
       await tapText(t, 'Design Jam ’26');
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/registrations/42');
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/registrations/42',
+      );
       expect(find.text('SAT, DEC 19 · 2:00 PM'), findsOneWidget);
     });
 
@@ -780,11 +817,16 @@ void main() {
       await tapText(t, 'Yes, cancel registration');
       expect(sent('DELETE').single.url.path, '/api/registrations/41');
       expect(find.byType(MyEventsScreen), findsOneWidget);
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/registrations/mine?when=upcoming');
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/registrations/mine?when=upcoming',
+      );
       expect(find.text('Campus Innovation Summit'), findsNothing);
       // Design Jam is now the next event.
-      expect(find.text('Your next campus moment is December 19.'), findsOneWidget);
+      expect(
+        find.text('Your next campus moment is December 19.'),
+        findsOneWidget,
+      );
       expect(find.text('CONFIRMED  ·  DEC 19, 2:00 PM'), findsOneWidget);
     });
 
@@ -866,9 +908,11 @@ void main() {
 
       // The busiest day (Saturday, 41) is the tallest bar.
       final bars = t
-          .widgetList<Container>(find.byWidgetPredicate(
-            (w) => w is Container && w.constraints?.maxWidth == 22,
-          ))
+          .widgetList<Container>(
+            find.byWidgetPredicate(
+              (w) => w is Container && w.constraints?.maxWidth == 22,
+            ),
+          )
           .map((c) => c.constraints!.maxHeight)
           .toList();
       expect(bars.length, 7);
@@ -878,8 +922,14 @@ void main() {
       await tapText(t, 'Open QR scanner');
       expect(find.byType(ScannerScreen), findsOneWidget);
       expect(
-        ModalRoute.of(t.element(find.byType(ScannerScreen)))!.settings.arguments,
-        isA<Event>().having((e) => e.title, 'title', 'Campus Innovation Summit'),
+        ModalRoute.of(t.element(find.byType(ScannerScreen)))!
+            .settings
+            .arguments,
+        isA<Event>().having(
+          (e) => e.title,
+          'title',
+          'Campus Innovation Summit',
+        ),
       );
     });
 
@@ -894,8 +944,10 @@ void main() {
         };
       await openAt(t, Routes.clubOverview);
       await tapText(t, 'This semester');
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/clubs/2/dashboard?period=month');
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/clubs/2/dashboard?period=month',
+      );
       expect(find.text('This month'), findsOneWidget);
       expect(find.text('90'), findsOneWidget);
       expect(find.text('↓ 5% this month'), findsOneWidget);
@@ -915,10 +967,17 @@ void main() {
     ) async {
       final yesterday = DateTime.now().subtract(const Duration(days: 1));
       backend
-        ..addEvent('Old Talk', status: 'completed',
-            eventDate: '2026-01-10T10:00:00')
-        ..addEvent('Campus Innovation Summit', status: 'completed',
-            eventDate: toApiDate(yesterday), location: 'Main Auditorium')
+        ..addEvent(
+          'Old Talk',
+          status: 'completed',
+          eventDate: '2026-01-10T10:00:00',
+        )
+        ..addEvent(
+          'Campus Innovation Summit',
+          status: 'completed',
+          eventDate: toApiDate(yesterday),
+          location: 'Main Auditorium',
+        )
         ..addEvent('Next Year Fair', eventDate: '2030-01-10T10:00:00');
       backend.attendance[2] = {
         'event_id': 2,
@@ -932,27 +991,36 @@ void main() {
       await openAt(t, Routes.reports);
       expect(backend.requests.last.url.path, '/api/events/2/attendance');
       expect(find.text('Campus Innovation Summit'), findsOneWidget);
-      expect(find.text('${formatEventDay(yesterday)} · Main Auditorium'),
-          findsOneWidget);
+      expect(
+        find.text('${formatEventDay(yesterday)} · Main Auditorium'),
+        findsOneWidget,
+      );
       expect(find.text('248'), findsOneWidget);
       expect(find.text('198'), findsOneWidget);
       expect(find.text('50'), findsOneWidget);
       expect(find.text('79.8%'), findsOneWidget);
-      expect(find.text('198 of 248 registered students checked in'),
-          findsOneWidget);
+      expect(
+        find.text('198 of 248 registered students checked in'),
+        findsOneWidget,
+      );
       expect(find.text('● Attended  198'), findsOneWidget);
       expect(find.text('○ Absent  50'), findsOneWidget);
       expect(find.text('A strong turnout.'), findsOneWidget);
       expect(
-        find.text('Almost 4 in 5 registered students attended. '
-            'Most check-ins happened before 10:15 AM.'),
+        find.text(
+          'Almost 4 in 5 registered students attended. '
+          'Most check-ins happened before 10:15 AM.',
+        ),
         findsOneWidget,
       );
     });
 
     testWidgets('the report with nobody checked in yet', (t) async {
-      backend.addEvent('Quiet Evening', status: 'completed',
-          eventDate: '2026-01-10T18:00:00');
+      backend.addEvent(
+        'Quiet Evening',
+        status: 'completed',
+        eventDate: '2026-01-10T18:00:00',
+      );
       backend.attendance[1] = {
         'event_id': 1,
         'title': 'Quiet Evening',
@@ -965,7 +1033,10 @@ void main() {
       await openAt(t, Routes.reports);
       expect(find.text('0.0%'), findsOneWidget);
       expect(find.text('A quieter turnout.'), findsOneWidget);
-      expect(find.text('No registered students checked in yet.'), findsOneWidget);
+      expect(
+        find.text('No registered students checked in yet.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the report with no events asks for nothing', (t) async {
@@ -975,6 +1046,214 @@ void main() {
         isEmpty,
       );
       expect(find.text('Attendance report'), findsOneWidget);
+    });
+  });
+
+  group('discovery', () {
+    setUp(() async {
+      await Session.start({
+        'token': 'token-1',
+        'user': {
+          'user_id': 1,
+          'full_name': 'Sara Ali',
+          'email': 'sara@nile.edu',
+          'role': 'student',
+          'student_id': '202601248',
+          'university_id': 1,
+          'club_id': null,
+          'club_status': null,
+        },
+      });
+      backend
+        ..addClub('Robotics')
+        ..addClub('Innovation Society');
+      backend.addEvent(
+        'Campus Innovation Summit',
+        eventDate: '2026-12-17T10:00:00',
+        endDate: '2026-12-17T16:00:00',
+        location: 'Main Auditorium',
+        description: 'Meet student founders.',
+        registered: 248,
+        capacity: 300,
+      );
+      backend.addEvent(
+        'Design Jam ’26',
+        eventDate: '2026-12-19T14:00:00',
+        category: 'Arts',
+      );
+      backend.addEvent(
+        'Gaming Night',
+        eventDate: '2026-12-22T18:00:00',
+        category: 'Social',
+      ).addAll({
+        'club_id': 1,
+        'club_name': 'Robotics',
+        'price': 50,
+        'is_free': false,
+      });
+      backend.addEvent('Hidden Draft', status: 'draft');
+    });
+
+    String today() => toApiDate(DateTime.now()).substring(0, 10);
+    Uri lastEventsCall() =>
+        backend.requests.lastWhere((r) => r.url.path == '/api/events').url;
+    final filterIcon = find.byWidgetPredicate(
+      (w) => w is AppIcon && w.name == 'filter',
+    );
+
+    testWidgets('discover shows the server events and filters by category', (
+      t,
+    ) async {
+      await openAt(t, Routes.discover);
+      expect(find.text('NILE UNIVERSITY'), findsOneWidget);
+      expect(find.text('Hey Sara, find your next.'), findsOneWidget);
+      for (final chip in ['For you', 'Technology', 'Arts', 'Social']) {
+        expect(find.text(chip), findsOneWidget);
+      }
+      expect(lastEventsCall().query, 'limit=4');
+      // The first event is the spotlight, the others are coming up.
+      expect(find.text('THU, DEC 17 · 10:00 AM'), findsOneWidget);
+      expect(find.text('Main Auditorium  ·  Free entry'), findsOneWidget);
+      expect(find.text('Design Jam ’26'), findsOneWidget);
+      expect(find.text('Innovation Society · Free'), findsOneWidget);
+      expect(find.text('Robotics · Paid'), findsOneWidget);
+      expect(find.text('Hidden Draft'), findsNothing);
+
+      await tapText(t, 'Arts');
+      expect(lastEventsCall().queryParameters, {
+        'category': 'Arts',
+        'limit': '4',
+      });
+      expect(find.text('Design Jam ’26'), findsOneWidget);
+      expect(find.text('Campus Innovation Summit'), findsNothing);
+    });
+
+    testWidgets('search types, uses the chips and counts the results', (
+      t,
+    ) async {
+      await openAt(t, Routes.search);
+      expect(find.text('Upcoming events'), findsOneWidget);
+      expect(find.text('3 events'), findsOneWidget);
+
+      await t.enterText(find.byType(TextField), 'gaming');
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(lastEventsCall().queryParameters, {'search': 'gaming'});
+      expect(find.text('Results for “gaming”'), findsOneWidget);
+      expect(find.text('1 event'), findsOneWidget);
+
+      await tapText(t, 'Free');
+      expect(lastEventsCall().queryParameters, {
+        'search': 'gaming',
+        'free': 'true',
+      });
+      expect(find.text('0 events'), findsOneWidget);
+
+      await tapText(t, 'This month');
+      final now = DateTime.now();
+      final end = DateTime(now.year, now.month + 1, 0);
+      expect(lastEventsCall().queryParameters, {
+        'search': 'gaming',
+        'date_from': today(),
+        'date_to': toApiDate(end).substring(0, 10),
+      });
+    });
+
+    testWidgets('filter events counts as you choose and applies on show', (
+      t,
+    ) async {
+      await openAt(t, Routes.search);
+      await t.tap(filterIcon);
+      await t.pumpAndSettle();
+      expect(find.text('Show 3 events'), findsOneWidget);
+      expect(find.text('Any date'), findsOneWidget);
+      // Chips and clubs come from the server.
+      expect(find.text('Technology'), findsOneWidget);
+      expect(find.text('Robotics'), findsOneWidget);
+
+      await tapText(t, 'Social');
+      expect(find.text('Show 1 event'), findsOneWidget);
+      await tapText(t, 'Robotics');
+      await tapText(t, 'Today');
+      expect(find.text('Show 0 events'), findsOneWidget);
+
+      await tapText(t, 'Reset');
+      expect(find.text('Show 3 events'), findsOneWidget);
+      await tapText(t, 'Arts');
+      await tapText(t, 'Show 1 event');
+
+      expect(find.byType(EventDetailsScreen), findsNothing);
+      expect(lastEventsCall().queryParameters, {'category': 'Arts'});
+      expect(find.text('Design Jam ’26'), findsOneWidget);
+      expect(find.text('1 event'), findsOneWidget);
+
+      // Opening the filter again shows what was chosen.
+      await t.tap(filterIcon);
+      await t.pumpAndSettle();
+      expect(find.text('Show 1 event'), findsOneWidget);
+    });
+
+    testWidgets('event details shows the event and registers', (t) async {
+      await openAt(t, Routes.discover);
+      await tapText(t, 'Campus Innovation Summit');
+      expect(backend.requests.last.url.path, '/api/events/1');
+      expect(find.text('Technology'), findsOneWidget);
+      expect(find.text('Free entry'), findsOneWidget);
+      expect(find.text('Thu, Dec 17 · 10:00 AM – 4:00 PM'), findsOneWidget);
+      expect(find.text('Main Auditorium'), findsOneWidget);
+      expect(find.text('About this event'), findsOneWidget);
+      expect(find.text('Meet student founders.'), findsOneWidget);
+      expect(find.text('248 going · 52 spots left'), findsOneWidget);
+
+      await tapText(t, 'Register for free');
+      expect(
+        backend.requests.where((r) => r.method == 'POST').single.url.path,
+        '/api/events/1/register',
+      );
+      // The new ticket opens.
+      expect(find.text('You’re registered'), findsOneWidget);
+      expect(find.text('TKT-2026-000041'), findsOneWidget);
+
+      await t.tap(
+        find.byWidgetPredicate((w) => w is AppIcon && w.name == 'chevron_left'),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('249 going · 51 spots left'), findsOneWidget);
+      await tapText(t, 'View my ticket');
+      expect(backend.requests.where((r) => r.method == 'POST'), hasLength(1));
+      expect(find.text('TKT-2026-000041'), findsOneWidget);
+    });
+
+    testWidgets('a full event shows the server message', (t) async {
+      backend.events.first
+        ..['registered_count'] = 300
+        ..['spots_left'] = 0;
+      await openAt(t, Routes.discover);
+      await tapText(t, 'Campus Innovation Summit');
+      expect(find.text('300 going · 0 spots left'), findsOneWidget);
+      await tapText(t, 'Register for free');
+      expect(find.text('This event is full'), findsOneWidget);
+      expect(find.byType(EventDetailsScreen), findsOneWidget);
+    });
+
+    testWidgets('the club card opens the club', (t) async {
+      await openAt(t, Routes.discover);
+      await tapText(t, 'Campus Innovation Summit');
+      await tapText(t, 'Innovation Society');
+      expect(
+        backend.requests.last.url.path,
+        anyOf('/api/clubs/2', '/api/events'),
+      );
+      expect(find.text('Follow club'), findsOneWidget);
+    });
+
+    test('saving and the saved list', () async {
+      expect(await DiscoveryApi.save(1, saved: true), isTrue);
+      expect((await DiscoveryApi.saved()).map((e) => e.title), [
+        'Campus Innovation Summit',
+      ]);
+      expect(await DiscoveryApi.save(1, saved: false), isFalse);
+      expect(await DiscoveryApi.saved(), isEmpty);
     });
   });
 }

@@ -123,6 +123,7 @@ class FakeBackend {
       'member_count': club['member_count'],
     });
   }
+
   bool reminders = true;
   String profileName = 'Sara Ali';
   String studentId = 'S100';
@@ -360,6 +361,12 @@ class FakeBackend {
       body,
     );
     if (eventAnswer != null) return eventAnswer;
+    final discoveryAnswer = _discovery(
+      request.method,
+      path,
+      request.url.queryParameters,
+    );
+    if (discoveryAnswer != null) return discoveryAnswer;
     final registrationAnswer = _registrations(
       request.method,
       path,
@@ -369,6 +376,95 @@ class FakeBackend {
     final dashboardAnswer = _dashboard(request.method, path, request.url.query);
     if (dashboardAnswer != null) return dashboardAnswer;
     return _json({'error': 'Not found'}, 404);
+  }
+
+  // --- Discovery (endpoints 22 to 27) ---
+
+  /// The filters of endpoint 22 over [events]: published only, earliest first.
+  List<Map<String, dynamic>> _browse(Map<String, String> query) {
+    String day(Object? date) => (date as String).substring(0, 10);
+    final search = (query['search'] ?? '').toLowerCase();
+    final from = query['date_from'];
+    final to = query['date_to'];
+    final found =
+        [
+          for (final e in events)
+            if (e['status'] == 'published' &&
+                (search.isEmpty ||
+                    '${e['title']} ${e['club_name']}'.toLowerCase().contains(
+                      search,
+                    )) &&
+                (query['category'] == null ||
+                    e['category'] == query['category']) &&
+                (query['club_id'] == null ||
+                    '${e['club_id']}' == query['club_id']) &&
+                (query['free'] != 'true' || e['is_free'] == true) &&
+                (from == null || day(e['event_date']).compareTo(from) >= 0) &&
+                (to == null || day(e['event_date']).compareTo(to) <= 0))
+              e,
+        ]..sort(
+          (a, b) =>
+              (a['event_date'] as String).compareTo(b['event_date'] as String),
+        );
+    final limit = int.tryParse(query['limit'] ?? '');
+    return limit == null ? found : found.take(limit).toList();
+  }
+
+  http.Response? _discovery(
+    String method,
+    String path,
+    Map<String, String> query,
+  ) {
+    if (method == 'GET' && path == '/events') return _json(_browse(query));
+    if (method == 'GET' && path == '/events/saved') {
+      return _json(events.where((e) => e['is_saved'] == true).toList());
+    }
+    final match = RegExp(r'^/events/(\d+)(/save|/register)?$').firstMatch(path);
+    final event = match == null ? null : _findEvent(match.group(1)!);
+    if (event == null) return null;
+    switch ((method, match!.group(2))) {
+      case ('GET', null):
+        return _json(event);
+      case ('POST', '/save'):
+      case ('DELETE', '/save'):
+        event['is_saved'] = method == 'POST';
+        return _json({'is_saved': event['is_saved']});
+      case ('POST', '/register'):
+        if (event['is_registered'] == true) {
+          return _json({'error': 'You are already registered'}, 409);
+        }
+        final capacity = event['capacity'] as int?;
+        if (capacity != null && event['registered_count'] >= capacity) {
+          return _json({'error': 'This event is full'}, 409);
+        }
+        final id = registrations.length + 41;
+        event
+          ..['registered_count'] = (event['registered_count'] as int) + 1
+          ..['is_registered'] = true
+          ..['registration_id'] = id
+          ..['spots_left'] = capacity == null
+              ? null
+              : capacity - (event['registered_count'] as int);
+        registrations.add({
+          'registration_id': id,
+          'ticket_code': 'TKT-2026-${id.toString().padLeft(6, '0')}',
+          'status': 'confirmed',
+          'attended': false,
+          'event': event,
+          'past': false,
+        });
+        return _json({
+          'registration_id': id,
+          'ticket_code': 'TKT-2026-${id.toString().padLeft(6, '0')}',
+          'status': 'confirmed',
+          'event_id': event['event_id'],
+          'registered_count': event['registered_count'],
+          'spots_left': capacity == null
+              ? null
+              : capacity - (event['registered_count'] as int),
+        }, 201);
+    }
+    return null;
   }
 
   // --- Club dashboard and attendance (endpoints 32 and 34) ---

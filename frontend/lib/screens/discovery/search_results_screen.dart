@@ -1,9 +1,18 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/discovery_mock.dart';
+import '../../data/models/event.dart';
+import '../../routes.dart';
+import '../../services/api_client.dart';
+import '../../services/discovery_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 
+/// Page 9. Loads `GET /events` with what is typed, the chip, and the choices
+/// made on Filter events. Can be opened with an [EventFilter] argument.
 class SearchResultsScreen extends StatefulWidget {
   const SearchResultsScreen({super.key});
 
@@ -13,17 +22,93 @@ class SearchResultsScreen extends StatefulWidget {
 
 class _SearchResultsScreenState extends State<SearchResultsScreen> {
   int _selectedCategory = 0;
+  EventFilter _filter = const EventFilter();
+  List<Event>? _events;
+  Timer? _typing;
 
-  void _openFilter() {
-    Navigator.pushNamed(context, '/filter');
+  // The search field is rebuilt with a new key when Filter events changes
+  // the filter, so it shows the filter's search text.
+  int _fieldVersion = 0;
+  int _load = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final argument = ModalRoute.of(context)?.settings.arguments;
+      if (argument is EventFilter) setState(() => _filter = argument);
+      _reload();
+    });
   }
 
-  void _openEvent() {
-    Navigator.pushNamed(context, '/event');
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
+  }
+
+  /// The filter with the chip on top: this month, or free only.
+  EventFilter get _effectiveFilter {
+    switch (_selectedCategory) {
+      case 1:
+        final now = DateTime.now();
+        return _filter.copyWith(
+          dateFrom: () => DateTime(now.year, now.month, now.day),
+          dateTo: () => DateTime(now.year, now.month + 1, 0),
+        );
+      case 2:
+        return _filter.copyWith(free: true);
+      default:
+        return _filter;
+    }
+  }
+
+  Future<void> _reload() async {
+    final load = ++_load;
+    try {
+      final events = await DiscoveryApi.events(_effectiveFilter);
+      if (mounted && load == _load) setState(() => _events = events);
+    } on ApiException catch (e) {
+      if (mounted && load == _load) showMessage(context, e.message);
+    }
+  }
+
+  void _onSearchChanged(String text) {
+    _filter = _filter.copyWith(search: text);
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 300), _reload);
+  }
+
+  void _selectChip(int index) {
+    if (index == _selectedCategory) return;
+    setState(() => _selectedCategory = index);
+    _reload();
+  }
+
+  Future<void> _openFilter() async {
+    final result = await Navigator.pushNamed(
+      context,
+      Routes.filter,
+      arguments: _filter,
+    );
+    if (!mounted || result is! EventFilter) return;
+    setState(() {
+      _filter = result;
+      _selectedCategory = 0;
+      _fieldVersion++;
+    });
+    _reload();
+  }
+
+  Future<void> _openEvent(Event event) async {
+    await Navigator.pushNamed(context, Routes.event, arguments: event.eventId);
+    if (mounted) _reload();
   }
 
   @override
   Widget build(BuildContext context) {
+    final events = _events;
     return AppPage(
       title: DiscoveryMock.searchResultsTitle,
       padding: const EdgeInsets.fromLTRB(25, 12, 25, 24),
@@ -32,63 +117,68 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AppSearchField(
-            initialValue: DiscoveryMock.searchInitialValue,
+            key: ValueKey(_fieldVersion),
+            initialValue: _filter.search,
             hint: DiscoveryMock.searchHint,
             showFilter: true,
             onFilterTap: _openFilter,
+            onChanged: _onSearchChanged,
           ),
           const SizedBox(height: 17),
           Wrap(
             spacing: 9,
             children: [
-              for (var i = 0;
-                  i < DiscoveryMock.searchCategories.length;
-                  i++)
+              for (var i = 0; i < DiscoveryMock.searchCategories.length; i++)
                 AppChip(
                   DiscoveryMock.searchCategories[i],
                   selected: _selectedCategory == i,
-                  onTap: () {
-                    setState(() {
-                      _selectedCategory = i;
-                    });
-                  },
+                  onTap: () => _selectChip(i),
                 ),
             ],
           ),
-          const SizedBox(height: 25),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              AppText(
-                DiscoveryMock.resultsHeading,
-                15,
-                FontWeight.w700,
-                AppColors.text,
-              ),
-              AppText(
-                DiscoveryMock.resultsCount,
-                11,
-                FontWeight.w500,
-                AppColors.textMuted,
-              ),
-            ],
-          ),
-          const SizedBox(height: 15),
-          for (final event in DiscoveryMock.searchResults) ...[
-            EventTile(
-              image: event['image']!,
-              date: event['shortDate'] ?? event['date']!,
-              title: event['title']!,
-              subtitle: event['subtitle']!,
-              onTap: _openEvent,
+          if (events != null) ...[
+            const SizedBox(height: 25),
+            Row(
+              children: [
+                Expanded(
+                  child: AppText(
+                    DiscoveryMock.resultsHeading(_filter.search),
+                    15,
+                    FontWeight.w700,
+                    AppColors.text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AppText(
+                  DiscoveryMock.eventCount(events.length),
+                  11,
+                  FontWeight.w500,
+                  AppColors.textMuted,
+                ),
+              ],
             ),
-            const SizedBox(height: 13),
+            const SizedBox(height: 15),
+            for (var i = 0; i < events.length; i++) ...[
+              EventTile(
+                image: DiscoveryMock.covers[i % 2],
+                date: formatEventCardDate(events[i].eventDate),
+                title: events[i].title,
+                subtitle: DiscoveryMock.tileSubtitle(
+                  events[i].clubName,
+                  events[i].isFree,
+                ),
+                onTap: () => _openEvent(events[i]),
+              ),
+              const SizedBox(height: 13),
+            ],
+            const SizedBox(height: 12),
+            const InfoBanner(
+              title: DiscoveryMock.curiosityBannerTitle,
+              body: DiscoveryMock.curiosityBannerBody,
+            ),
           ],
-          const SizedBox(height: 12),
-          const InfoBanner(
-            title: DiscoveryMock.curiosityBannerTitle,
-            body: DiscoveryMock.curiosityBannerBody,
-          ),
         ],
       ),
     );
