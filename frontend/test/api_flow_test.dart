@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/app.dart';
+import 'package:frontend/data/models/event.dart';
 import 'package:frontend/routes.dart';
+import 'package:frontend/screens/check_in/scanner_screen.dart';
+import 'package:frontend/screens/dashboard/club_dashboard_screen.dart';
 import 'package:frontend/screens/registration/my_events_screen.dart';
 import 'package:frontend/services/api_client.dart';
 import 'package:frontend/services/session.dart';
@@ -96,9 +99,15 @@ void main() {
     await t.enterText(field('Create a strong password'), 'secret123');
     await tapText(t, 'Request club account');
 
-    expect(backend.lastBody()['university_id'], 1);
-    expect(backend.lastBody()['club_role'], 'President');
-    expect(find.text('ClubDashboardScreen'), findsOneWidget);
+    // The dashboard loads its data after sign-up, so pick the sign-up request.
+    final signUp = jsonDecode(
+      backend.requests
+          .singleWhere((r) => r.url.path == '/api/auth/register/club')
+          .body,
+    ) as Map<String, dynamic>;
+    expect(signUp['university_id'], 1);
+    expect(signUp['club_role'], 'President');
+    expect(find.byType(ClubDashboardScreen), findsOneWidget);
   });
 
   testWidgets('wrong password shows the server message and stays', (t) async {
@@ -127,8 +136,11 @@ void main() {
     await t.enterText(field('you@university.edu'), 'rep@nile.edu');
     await t.enterText(field('Enter your password'), 'secret123');
     await tapText(t, 'Log in');
-    expect(find.text('ClubDashboardScreen'), findsOneWidget);
-    expect(backend.requests.last.headers['Authorization'], isNull);
+    expect(find.byType(ClubDashboardScreen), findsOneWidget);
+    final logIn = backend.requests.singleWhere(
+      (r) => r.url.path == '/api/auth/login',
+    );
+    expect(logIn.headers['Authorization'], isNull);
   });
 
   testWidgets('forgot password shows the server confirmation', (t) async {
@@ -795,6 +807,174 @@ void main() {
       await tapText(t, 'Yes, cancel registration');
       expect(find.text('This event has already started'), findsOneWidget);
       expect(find.text('Can’t make it?'), findsOneWidget);
+    });
+  });
+
+  group('club dashboard', () {
+    setUp(() async {
+      await Session.start({
+        'token': 'token-5',
+        'user': {
+          'user_id': 5,
+          'full_name': 'Rep',
+          'email': 'rep@nile.edu',
+          'role': 'club_representative',
+          'student_id': null,
+          'university_id': 1,
+          'club_id': 2,
+          'club_status': 'approved',
+        },
+      });
+      backend
+        ..addClub('Robotics')
+        ..addClub('Innovation Society');
+    });
+
+    Map<String, dynamic> designedDashboard({Object? nextEvent}) => {
+      'registrations': 1248,
+      'registrations_change_percent': 18,
+      'attendance_rate': 84.0,
+      'attendance_change_points': 6,
+      'events_hosted': 12,
+      'followers': 642,
+      'week_registrations': [12, 20, 15, 34, 28, 41, 25],
+      'next_event': nextEvent,
+    };
+
+    testWidgets('the dashboard shows the server numbers', (t) async {
+      final summit = backend.addEvent(
+        'Campus Innovation Summit',
+        registered: 248,
+        capacity: 300,
+        eventDate: '2026-12-17T10:00:00',
+      );
+      backend.dashboards['semester'] = designedDashboard(nextEvent: summit);
+      await openAt(t, Routes.clubOverview);
+      expect(
+        backend.requests.map((r) => r.url.path),
+        containsAll(['/api/clubs/2/dashboard', '/api/clubs/2']),
+      );
+      expect(find.text('Innovation Society'), findsOneWidget);
+      expect(find.text('1,248'), findsOneWidget);
+      expect(find.text('↑ 18% this semester'), findsOneWidget);
+      expect(find.text('84%'), findsOneWidget);
+      expect(find.text('↑ 6 points'), findsOneWidget);
+      expect(find.text('12'), findsOneWidget);
+      expect(find.text('642'), findsOneWidget);
+      expect(find.text('+18%'), findsOneWidget);
+      expect(find.text('DEC 17 · 248 / 300 registered'), findsOneWidget);
+
+      // The busiest day (Saturday, 41) is the tallest bar.
+      final bars = t
+          .widgetList<Container>(find.byWidgetPredicate(
+            (w) => w is Container && w.constraints?.maxWidth == 22,
+          ))
+          .map((c) => c.constraints!.maxHeight)
+          .toList();
+      expect(bars.length, 7);
+      expect(bars[5], 86);
+      expect(bars[0], closeTo(12 * 86 / 41, 0.01));
+
+      await tapText(t, 'Open QR scanner');
+      expect(find.byType(ScannerScreen), findsOneWidget);
+      expect(
+        ModalRoute.of(t.element(find.byType(ScannerScreen)))!.settings.arguments,
+        isA<Event>().having((e) => e.title, 'title', 'Campus Innovation Summit'),
+      );
+    });
+
+    testWidgets('the period row switches to this month', (t) async {
+      backend
+        ..dashboards['semester'] = designedDashboard()
+        ..dashboards['month'] = {
+          ...designedDashboard(),
+          'registrations': 90,
+          'registrations_change_percent': -5,
+          'attendance_change_points': null,
+        };
+      await openAt(t, Routes.clubOverview);
+      await tapText(t, 'This semester');
+      expect(backend.requests.last.url.toString(),
+          'http://test/api/clubs/2/dashboard?period=month');
+      expect(find.text('This month'), findsOneWidget);
+      expect(find.text('90'), findsOneWidget);
+      expect(find.text('↓ 5% this month'), findsOneWidget);
+      expect(find.text('−5%'), findsOneWidget);
+      expect(find.textContaining('points'), findsNothing);
+    });
+
+    testWidgets('no next event hides its card', (t) async {
+      backend.dashboards['semester'] = designedDashboard();
+      await openAt(t, Routes.clubOverview);
+      expect(find.text('Happening next'), findsOneWidget);
+      expect(find.text('Open QR scanner'), findsNothing);
+    });
+
+    testWidgets('the report shows the latest event that has started', (
+      t,
+    ) async {
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      backend
+        ..addEvent('Old Talk', status: 'completed',
+            eventDate: '2026-01-10T10:00:00')
+        ..addEvent('Campus Innovation Summit', status: 'completed',
+            eventDate: toApiDate(yesterday), location: 'Main Auditorium')
+        ..addEvent('Next Year Fair', eventDate: '2030-01-10T10:00:00');
+      backend.attendance[2] = {
+        'event_id': 2,
+        'title': 'Campus Innovation Summit',
+        'registered': 248,
+        'attended': 198,
+        'absent': 50,
+        'attendance_rate': 79.8,
+        'most_checked_in_by': '2026-12-17T10:15:00',
+      };
+      await openAt(t, Routes.reports);
+      expect(backend.requests.last.url.path, '/api/events/2/attendance');
+      expect(find.text('Campus Innovation Summit'), findsOneWidget);
+      expect(find.text('${formatEventDay(yesterday)} · Main Auditorium'),
+          findsOneWidget);
+      expect(find.text('248'), findsOneWidget);
+      expect(find.text('198'), findsOneWidget);
+      expect(find.text('50'), findsOneWidget);
+      expect(find.text('79.8%'), findsOneWidget);
+      expect(find.text('198 of 248 registered students checked in'),
+          findsOneWidget);
+      expect(find.text('● Attended  198'), findsOneWidget);
+      expect(find.text('○ Absent  50'), findsOneWidget);
+      expect(find.text('A strong turnout.'), findsOneWidget);
+      expect(
+        find.text('Almost 4 in 5 registered students attended. '
+            'Most check-ins happened before 10:15 AM.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the report with nobody checked in yet', (t) async {
+      backend.addEvent('Quiet Evening', status: 'completed',
+          eventDate: '2026-01-10T18:00:00');
+      backend.attendance[1] = {
+        'event_id': 1,
+        'title': 'Quiet Evening',
+        'registered': 0,
+        'attended': 0,
+        'absent': 0,
+        'attendance_rate': 0,
+        'most_checked_in_by': null,
+      };
+      await openAt(t, Routes.reports);
+      expect(find.text('0.0%'), findsOneWidget);
+      expect(find.text('A quieter turnout.'), findsOneWidget);
+      expect(find.text('No registered students checked in yet.'), findsOneWidget);
+    });
+
+    testWidgets('the report with no events asks for nothing', (t) async {
+      await openAt(t, Routes.reports);
+      expect(
+        backend.requests.where((r) => r.url.path.endsWith('/attendance')),
+        isEmpty,
+      );
+      expect(find.text('Attendance report'), findsOneWidget);
     });
   });
 }

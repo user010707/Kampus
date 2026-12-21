@@ -366,7 +366,34 @@ class FakeBackend {
       request.url.queryParameters,
     );
     if (registrationAnswer != null) return registrationAnswer;
+    final dashboardAnswer = _dashboard(request.method, path, request.url.query);
+    if (dashboardAnswer != null) return dashboardAnswer;
     return _json({'error': 'Not found'}, 404);
+  }
+
+  // --- Club dashboard and attendance (endpoints 32 and 34) ---
+
+  /// `GET /clubs/<club_id>/dashboard` for any club, per period.
+  final dashboards = <String, Map<String, dynamic>>{};
+
+  /// `GET /events/<event_id>/attendance`, by event id.
+  final attendance = <int, Map<String, dynamic>>{};
+
+  http.Response? _dashboard(String method, String path, String query) {
+    if (method != 'GET') return null;
+    if (RegExp(r'^/clubs/\d+/dashboard$').hasMatch(path)) {
+      final period = Uri.splitQueryString(query)['period'] ?? 'semester';
+      final answer = dashboards[period];
+      return answer == null ? null : _json(answer);
+    }
+    final id = RegExp(r'^/events/(\d+)/attendance$').firstMatch(path)?.group(1);
+    if (id != null) {
+      final answer = attendance[int.parse(id)];
+      return answer == null
+          ? _json({'error': 'Event not found'}, 404)
+          : _json(answer);
+    }
+    return null;
   }
 
   // --- Registration and tickets (endpoints 27 to 30) ---
