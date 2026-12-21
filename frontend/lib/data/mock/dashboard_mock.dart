@@ -1,10 +1,3 @@
-class MockStudent {
-  final String name;
-  final String id;
-  final bool checkedIn;
-  const MockStudent(this.name, this.id, this.checkedIn);
-}
-
 class DashboardMock {
   // Page 20: club dashboard. The numbers come from
   // GET /clubs/<club_id>/dashboard, the club name from GET /clubs/<club_id>.
@@ -58,30 +51,68 @@ class DashboardMock {
       '$day · ${capacity == null ? '$registered' : '$registered / $capacity'}'
       ' registered';
 
-  // Shared event / ticket
-  static const eventName = 'Campus Innovation Summit';
-  static const eventPlace = 'Dec 17 · Main Auditorium';
-  static const ticketCode = 'TKT-2026-0842';
-  static const studentName = 'Alex Morgan';
-  static const studentIdLine = 'Student ID 202601248';
-  static const ticketLine = 'Ticket TKT-2026-0842';
+  // Pages 26 to 31: check-in. Student, ticket and event details come from
+  // POST /check-in, the numbers from GET /events/<id>/attendance and
+  // GET /events/<id>/students.
+
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  static String _day(DateTime d) => '${_months[d.month - 1]} ${d.day}';
+
+  /// Dec 17 · Main Auditorium
+  static String eventPlace(DateTime date, String? location) =>
+      [_day(date), ?location].join(' · ');
+  static String studentIdLine(String id) => 'Student ID $id';
+  static String ticketLine(String code) => 'Ticket $code';
+
+  static String _clock(DateTime d) {
+    final hour = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final period = d.hour < 12 ? 'AM' : 'PM';
+    return '$hour:${d.minute.toString().padLeft(2, '0')} $period';
+  }
 
   // Page 26: scanner
   static const scanTitle = 'Scan attendance';
   static const scanHint = 'Position the ticket inside the frame';
   static const cameraPreview = 'Camera preview';
+
+  /// The code drawn in the preview picture (there is no camera yet).
+  static const previewQr = 'TKT-2026-0842';
   static const scanTips =
       'Tickets are validated automatically.\nKeep the QR code steady and well lit.';
-  static const checkedInCount = '198 checked in';
-  static const registeredCount = '248 registered';
+  static String checkedInCount(int n) => '$n checked in';
+  static String registeredCount(int n) => '$n registered';
   static const enterManually = 'Enter ticket ID manually';
   static const flashlight = 'Flashlight off  ·  Tap to turn on';
+
+  // "Enter ticket ID manually": not designed, so a plain dialog.
+  static const manualTitle = 'Enter ticket ID';
+  static const manualLabel = 'Ticket ID';
+  static const manualHint = 'e.g. TKT-2026-A8F3K2';
+  static const manualCheckIn = 'Check in';
+  static const manualCancel = 'Cancel';
 
   // Pages 27-29: check-in results
   static const resultTitle = 'Check-in result';
   static const successHeading = 'You’re checked in!';
   static const successSub = 'Welcome in. Make it a great one.';
-  static const successTime = 'Checked in Dec 17 at 9:41 AM';
+
+  /// Checked in Dec 17 at 9:41 AM
+  static String successTime(DateTime d) =>
+      'Checked in ${_day(d)} at ${_clock(d)}';
   static const scanNext = 'Scan next ticket';
   static const viewList = 'View attendance list';
   static const savedTitle = 'Attendance saved';
@@ -100,7 +131,10 @@ class DashboardMock {
   static const usedHeading = 'Already checked in';
   static const usedSub =
       'This ticket has already been used.\nNo second check-in was recorded.';
-  static const usedFirst = 'First check-in: Dec 17 at 9:38 AM';
+
+  /// First check-in: Dec 17 at 9:38 AM
+  static String usedFirst(DateTime d) =>
+      'First check-in: ${_day(d)} at ${_clock(d)}';
   static const onceTitle = 'One ticket. One check-in.';
   static const onceBody =
       'For your event’s security, a QR ticket can only be used once.';
@@ -180,13 +214,14 @@ class DashboardMock {
   static const export = 'Export';
   static const searchHint = 'Search name or student ID';
   static const studentListTitle = 'Student list';
-  static const showing = 'Showing 5 of 248';
+  static const chips = ['All students', 'Checked in', 'Absent'];
+
+  /// The `status` value of each chip.
+  static const chipStatuses = ['all', 'checked_in', 'absent'];
+  static const checkedInLabel = 'Checked in';
+
+  /// Showing 5 of 248
+  static String showing(int shown, int total) => 'Showing $shown of $total';
   static const loadMore = 'Load more students';
-  static const students = <MockStudent>[
-    MockStudent('Alex Morgan', '202601248', true),
-    MockStudent('Jamie Chen', '202601067', true),
-    MockStudent('Taylor Brooks', '202601103', false),
-    MockStudent('Sam Rivera', '202601212', true),
-    MockStudent('Jordan Lee', '202601309', false),
-  ];
+  static String idLine(String? id) => id == null ? '' : 'ID $id';
 }

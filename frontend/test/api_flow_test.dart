@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/app.dart';
 import 'package:frontend/data/models/event.dart';
 import 'package:frontend/routes.dart';
+import 'package:frontend/screens/check_in/check_in_invalid_screen.dart';
+import 'package:frontend/screens/check_in/check_in_success_screen.dart';
+import 'package:frontend/screens/check_in/check_in_used_screen.dart';
+import 'package:frontend/screens/check_in/registered_students_screen.dart';
 import 'package:frontend/screens/check_in/scanner_screen.dart';
 import 'package:frontend/screens/dashboard/club_dashboard_screen.dart';
 import 'package:frontend/screens/discovery/discover_screen.dart';
@@ -1081,16 +1085,18 @@ void main() {
         eventDate: '2026-12-19T14:00:00',
         category: 'Arts',
       );
-      backend.addEvent(
-        'Gaming Night',
-        eventDate: '2026-12-22T18:00:00',
-        category: 'Social',
-      ).addAll({
-        'club_id': 1,
-        'club_name': 'Robotics',
-        'price': 50,
-        'is_free': false,
-      });
+      backend
+          .addEvent(
+            'Gaming Night',
+            eventDate: '2026-12-22T18:00:00',
+            category: 'Social',
+          )
+          .addAll({
+            'club_id': 1,
+            'club_name': 'Robotics',
+            'price': 50,
+            'is_free': false,
+          });
       backend.addEvent('Hidden Draft', status: 'draft');
     });
 
@@ -1254,6 +1260,176 @@ void main() {
       ]);
       expect(await DiscoveryApi.save(1, saved: false), isFalse);
       expect(await DiscoveryApi.saved(), isEmpty);
+    });
+  });
+
+  group('check-in', () {
+    setUp(() async {
+      await Session.start({
+        'token': 'token-5',
+        'user': {
+          'user_id': 5,
+          'full_name': 'Rep',
+          'email': 'rep@nile.edu',
+          'role': 'club_representative',
+          'student_id': null,
+          'university_id': 1,
+          'club_id': 2,
+          'club_status': 'approved',
+        },
+      });
+      backend
+        ..addEvent('Later Workshop', eventDate: '2027-03-01T10:00:00')
+        ..addEvent(
+          'Campus Innovation Summit',
+          eventDate: '2026-12-17T10:00:00',
+          location: 'Main Auditorium',
+        )
+        ..addAttendee(2, 'Sara Ali', studentId: '202601248')
+        ..addAttendee(
+          2,
+          'Omar Khaled',
+          studentId: '202601100',
+          checkedInAt: '2026-12-17T09:38:00',
+        )
+        ..addAttendee(2, 'Lina Farouk');
+    });
+
+    Future<void> enterTicket(WidgetTester t, String code) async {
+      await tapText(t, 'Enter ticket ID manually');
+      await t.enterText(field('e.g. TKT-2026-A8F3K2'), code);
+      await tapText(t, 'Check in');
+    }
+
+    Future<void> tapChip(WidgetTester t, String label) async {
+      await t.tap(
+        find.descendant(of: find.byType(AppChip), matching: find.text(label)),
+      );
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('the scanner shows the next event and its counts', (t) async {
+      await openAt(t, Routes.scanner);
+      expect(
+        backend.requests.map((r) => r.url.toString()),
+        containsAll([
+          'http://test/api/clubs/2/events?status=published',
+          'http://test/api/events/2/attendance',
+        ]),
+      );
+      expect(find.text('Campus Innovation Summit'), findsOneWidget);
+      expect(find.text('Dec 17 · Main Auditorium'), findsOneWidget);
+      expect(find.text('1 checked in'), findsOneWidget);
+      expect(find.text('3 registered'), findsOneWidget);
+    });
+
+    testWidgets('a valid ticket opens the success page', (t) async {
+      await openAt(t, Routes.scanner);
+      await enterTicket(t, '  TKT-2-1 ');
+      final sent = backend.requests.singleWhere(
+        (r) => r.url.path == '/api/check-in',
+      );
+      expect(jsonDecode(sent.body), {'ticket_code': 'TKT-2-1', 'event_id': 2});
+      expect(find.byType(CheckInSuccessScreen), findsOneWidget);
+      expect(find.text('Sara Ali'), findsOneWidget);
+      expect(find.text('Student ID 202601248'), findsOneWidget);
+      expect(find.text('Ticket TKT-2-1'), findsOneWidget);
+      expect(find.text('Campus Innovation Summit'), findsOneWidget);
+      expect(find.text('Checked in Dec 17 at 9:41 AM'), findsOneWidget);
+
+      // Back on the scanner, the counts are asked for again.
+      await tapText(t, 'Scan next ticket');
+      expect(find.byType(ScannerScreen), findsOneWidget);
+      expect(find.text('2 checked in'), findsOneWidget);
+    });
+
+    testWidgets('a used ticket opens the already checked in page', (t) async {
+      await openAt(t, Routes.scanner);
+      await enterTicket(t, 'TKT-2-2');
+      expect(find.byType(CheckInUsedScreen), findsOneWidget);
+      expect(find.text('Omar Khaled'), findsOneWidget);
+      expect(find.text('First check-in: Dec 17 at 9:38 AM'), findsOneWidget);
+    });
+
+    testWidgets('an unknown ticket opens the invalid page', (t) async {
+      await openAt(t, Routes.scanner);
+      await enterTicket(t, 'TKT-9-9');
+      expect(find.byType(CheckInInvalidScreen), findsOneWidget);
+      expect(
+        find.text("This QR code isn't valid for this event."),
+        findsOneWidget,
+      );
+      await tapText(t, 'Try another ticket');
+      expect(find.byType(ScannerScreen), findsOneWidget);
+    });
+
+    testWidgets('an empty ticket ID sends nothing', (t) async {
+      await openAt(t, Routes.scanner);
+      await enterTicket(t, '   ');
+      expect(
+        backend.requests.where((r) => r.url.path == '/api/check-in'),
+        isEmpty,
+      );
+      expect(find.byType(ScannerScreen), findsOneWidget);
+    });
+
+    testWidgets('registered students: chips, search and check-in', (t) async {
+      await openAt(t, Routes.scanner);
+      await enterTicket(t, 'TKT-9-9');
+      await tapText(t, 'Find student manually');
+      expect(find.byType(RegisteredStudentsScreen), findsOneWidget);
+      expect(
+        backend.requests.last.url.toString(),
+        'http://test/api/events/2/students?status=all&page=1',
+      );
+      expect(find.text('Campus Innovation Summit'), findsOneWidget);
+      expect(find.text('Showing 3 of 3'), findsOneWidget);
+      // Sorted by name, like the server.
+      final names = ['Lina Farouk', 'Omar Khaled', 'Sara Ali'];
+      final ys = [for (final n in names) t.getTopLeft(find.text(n)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(find.text('ID 202601248'), findsOneWidget);
+
+      await tapChip(t, 'Absent');
+      expect(backend.requests.last.url.queryParameters['status'], 'absent');
+      expect(find.text('Showing 2 of 2'), findsOneWidget);
+      expect(find.text('Omar Khaled'), findsNothing);
+
+      await tapChip(t, 'All students');
+      await t.enterText(find.byType(TextField), 'sara');
+      await t.pump(const Duration(milliseconds: 350));
+      await t.pumpAndSettle();
+      expect(backend.requests.last.url.queryParameters['search'], 'sara');
+      expect(find.text('Lina Farouk'), findsNothing);
+
+      // Tapping an absent student checks them in, then the list reloads.
+      await t.tap(find.text('Sara Ali'));
+      await t.pumpAndSettle();
+      expect(find.byType(CheckInSuccessScreen), findsOneWidget);
+      navigatorKey.currentState!.pop();
+      await t.pumpAndSettle();
+      expect(find.byType(RegisteredStudentsScreen), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Container),
+          matching: find.text('Checked in'),
+        ),
+        findsWidgets,
+      );
+      expect(find.text('2'), findsOneWidget); // checked in
+      expect(find.text('1'), findsOneWidget); // absent
+    });
+
+    testWidgets('load more asks for the next page', (t) async {
+      backend.studentPageSize = 2;
+      await openAt(t, Routes.scanner);
+      await enterTicket(t, 'TKT-2-1');
+      await tapText(t, 'View attendance list');
+      expect(find.text('Showing 2 of 3'), findsOneWidget);
+      await tapText(t, 'Load more students');
+      expect(backend.requests.last.url.queryParameters['page'], '2');
+      expect(find.text('Showing 3 of 3'), findsOneWidget);
+      expect(find.text('Load more students'), findsNothing);
     });
   });
 }

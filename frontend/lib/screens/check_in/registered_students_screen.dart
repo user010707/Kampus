@@ -1,15 +1,25 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/dashboard_mock.dart';
+import '../../data/models/check_in.dart';
+import '../../data/models/event.dart';
+import '../../services/api_client.dart';
+import '../../services/check_in_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
+import 'check_in_flow.dart';
 
 TextStyle _ts(double size, FontWeight w, Color c) =>
     TextStyle(fontSize: size, fontWeight: w, color: c, height: 1.2);
 
-/// Page 31: registered students.
-/// Chips filter the five listed students, search filters by name or ID.
-/// The counts and "Showing 5 of 248" never change. Export and Load more do nothing.
+/// Page 31: registered students of the [Event] passed as the route argument,
+/// from `GET /events/<event_id>/students`. The chips and the search ask the
+/// server; "Load more students" asks for the next page. Tapping an absent
+/// student checks them in with their ticket ("Find student manually").
+/// Export does nothing.
 class RegisteredStudentsScreen extends StatefulWidget {
   const RegisteredStudentsScreen({super.key});
 
@@ -19,90 +29,191 @@ class RegisteredStudentsScreen extends StatefulWidget {
 }
 
 class _RegisteredStudentsScreenState extends State<RegisteredStudentsScreen> {
+  Event? _event;
   int _filter = 0; // 0 all, 1 checked in, 2 absent
   String _query = '';
+  Timer? _typing;
 
-  List<MockStudent> get _visible {
-    final q = _query.trim().toLowerCase();
-    return DashboardMock.students.where((s) {
-      if (_filter == 1 && !s.checkedIn) return false;
-      if (_filter == 2 && s.checkedIn) return false;
-      if (q.isEmpty) return true;
-      return s.name.toLowerCase().contains(q) || s.id.contains(q);
-    }).toList();
+  StudentPage? _counts;
+  List<RegisteredStudent> _students = const [];
+  int _page = 1;
+  bool _hasMore = false;
+
+  // Counts loads, so an answer for an old chip or search is ignored.
+  int _load = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final argument = ModalRoute.of(context)?.settings.arguments;
+      if (argument is! Event) return;
+      setState(() => _event = argument);
+      _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
+  }
+
+  /// Page 1 again, for a new chip, search, or after a check-in.
+  Future<void> _reload() => _fetch(1);
+
+  Future<void> _fetch(int page) async {
+    final event = _event;
+    if (event == null) return;
+    final load = ++_load;
+    try {
+      final result = await CheckInApi.students(
+        event.eventId,
+        status: DashboardMock.chipStatuses[_filter],
+        search: _query,
+        page: page,
+      );
+      if (!mounted || load != _load) return;
+      setState(() {
+        _counts = result;
+        _page = page;
+        _hasMore = result.hasMore;
+        _students = page == 1 ? result.items : [..._students, ...result.items];
+      });
+    } on ApiException catch (e) {
+      if (mounted && load == _load) showMessage(context, e.message);
+    }
+  }
+
+  void _selectChip(int index) {
+    if (index == _filter) return;
+    setState(() => _filter = index);
+    _reload();
+  }
+
+  void _onSearch(String text) {
+    _query = text;
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 300), _reload);
+  }
+
+  Future<void> _checkIn(RegisteredStudent student) async {
+    final event = _event;
+    if (event == null || student.checkedIn) return;
+    await checkInTicket(context, event, student.ticketCode);
+    if (mounted) _reload();
+  }
+
+  /// How many students the selected chip has in all.
+  int get _total {
+    final counts = _counts;
+    if (counts == null) return 0;
+    return switch (_filter) {
+      1 => counts.checkedIn,
+      2 => counts.absent,
+      _ => counts.registered,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    final students = _visible;
+    final event = _event;
     return AppPage(
       title: DashboardMock.studentsTitle,
-      trailing: Text(DashboardMock.export,
-          style: _ts(12, FontWeight.w600, AppColors.primary)),
+      trailing: Text(
+        DashboardMock.export,
+        style: _ts(12, FontWeight.w600, AppColors.primary),
+      ),
       // The design highlights "Events" on this page.
       bottomBar: const ClubNavBar(index: 1),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 20),
-          Text(DashboardMock.eventName,
-              style: _ts(18, FontWeight.w700, AppColors.text)),
-          const SizedBox(height: 18),
-          _summary(),
-          const SizedBox(height: 16),
-          _search(),
-          const SizedBox(height: 16),
-          Row(children: [
-            AppChip('All students',
-                selected: _filter == 0,
-                small: true,
-                onTap: () => setState(() => _filter = 0)),
-            const SizedBox(width: 10),
-            AppChip('Checked in',
-                selected: _filter == 1,
-                small: true,
-                onTap: () => setState(() => _filter = 1)),
-            const SizedBox(width: 10),
-            AppChip('Absent',
-                selected: _filter == 2,
-                small: true,
-                onTap: () => setState(() => _filter = 2)),
-          ]),
-          const SizedBox(height: 18),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(DashboardMock.studentListTitle,
-                  style: _ts(17, FontWeight.w600, AppColors.text)),
-              Text(DashboardMock.showing,
-                  style: _ts(11, FontWeight.w600, AppColors.primary)),
-            ],
-          ),
-          const SizedBox(height: 19),
-          for (final s in students) ...[
-            _StudentRow(student: s),
-            const SizedBox(height: 16),
-          ],
-          const SizedBox(height: 1),
-          Center(
-            child: Text(DashboardMock.loadMore,
-                style: _ts(12, FontWeight.w600, AppColors.primary)),
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
+      child: event == null
+          ? const SizedBox.shrink()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 20),
+                Text(
+                  event.title,
+                  style: _ts(18, FontWeight.w700, AppColors.text),
+                ),
+                const SizedBox(height: 18),
+                _summary(),
+                const SizedBox(height: 16),
+                _search(),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    for (var i = 0; i < DashboardMock.chips.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      AppChip(
+                        DashboardMock.chips[i],
+                        selected: _filter == i,
+                        small: true,
+                        onTap: () => _selectChip(i),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        DashboardMock.studentListTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _ts(17, FontWeight.w600, AppColors.text),
+                      ),
+                    ),
+                    if (_counts != null)
+                      Text(
+                        DashboardMock.showing(_students.length, _total),
+                        style: _ts(11, FontWeight.w600, AppColors.primary),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 19),
+                for (final s in _students) ...[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _checkIn(s),
+                    child: _StudentRow(student: s),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_hasMore) ...[
+                  const SizedBox(height: 1),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _fetch(_page + 1),
+                    child: Center(
+                      child: Text(
+                        DashboardMock.loadMore,
+                        style: _ts(12, FontWeight.w600, AppColors.primary),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
+              ],
+            ),
     );
   }
 
   Widget _summary() {
-    Widget stat(String value, String label) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value, style: _ts(24, FontWeight.w700, AppColors.primaryDark)),
-            const SizedBox(height: 8),
-            Text(label, style: _ts(10, FontWeight.w400, AppColors.primaryDark)),
-          ],
-        );
+    final counts = _counts;
+    Widget stat(int? value, String label) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value == null ? '' : '$value',
+          style: _ts(24, FontWeight.w700, AppColors.primaryDark),
+        ),
+        const SizedBox(height: 8),
+        Text(label, style: _ts(10, FontWeight.w400, AppColors.primaryDark)),
+      ],
+    );
     return Container(
       height: 85,
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
@@ -113,9 +224,15 @@ class _RegisteredStudentsScreenState extends State<RegisteredStudentsScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 108, child: stat('248', 'Registered')),
-          SizedBox(width: 107, child: stat('198', 'Checked in')),
-          Expanded(child: stat('50', 'Absent')),
+          SizedBox(
+            width: 108,
+            child: stat(counts?.registered, DashboardMock.registeredLabel),
+          ),
+          SizedBox(
+            width: 107,
+            child: stat(counts?.checkedIn, DashboardMock.checkedInLabel),
+          ),
+          Expanded(child: stat(counts?.absent, DashboardMock.absentLabel)),
         ],
       ),
     );
@@ -131,11 +248,11 @@ class _RegisteredStudentsScreenState extends State<RegisteredStudentsScreen> {
       ),
       child: Row(
         children: [
-          AppIcon('search', size: 18, color: AppColors.textMuted),
+          const AppIcon('search', size: 18, color: AppColors.textMuted),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
-              onChanged: (v) => setState(() => _query = v),
+              onChanged: _onSearch,
               style: _ts(12, FontWeight.w400, AppColors.text),
               decoration: InputDecoration(
                 isDense: true,
@@ -155,7 +272,7 @@ class _RegisteredStudentsScreenState extends State<RegisteredStudentsScreen> {
 }
 
 class _StudentRow extends StatelessWidget {
-  final MockStudent student;
+  final RegisteredStudent student;
   const _StudentRow({required this.student});
 
   @override
@@ -175,11 +292,17 @@ class _StudentRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(student.name,
-                    style: _ts(14, FontWeight.w600, AppColors.text)),
+                Text(
+                  student.fullName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _ts(14, FontWeight.w600, AppColors.text),
+                ),
                 const SizedBox(height: 6),
-                Text('ID ${student.id}',
-                    style: _ts(11, FontWeight.w400, AppColors.textMuted)),
+                Text(
+                  DashboardMock.idLine(student.studentId),
+                  style: _ts(11, FontWeight.w400, AppColors.textMuted),
+                ),
               ],
             ),
           ),
@@ -192,9 +315,12 @@ class _StudentRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              inn ? 'Checked in' : 'Absent',
-              style: _ts(10, FontWeight.w600,
-                  inn ? AppColors.success : AppColors.danger),
+              inn ? DashboardMock.checkedInLabel : DashboardMock.absentLabel,
+              style: _ts(
+                10,
+                FontWeight.w600,
+                inn ? AppColors.success : AppColors.danger,
+              ),
             ),
           ),
         ],
