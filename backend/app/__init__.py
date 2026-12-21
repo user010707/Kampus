@@ -24,7 +24,6 @@ def create_app():
     from app.routes.clubs import clubs_bp
     app.register_blueprint(clubs_bp, url_prefix="/api")
 
-    # Authentication and profile routes
     # Managing events
     from app.routes.events import events_bp
     app.register_blueprint(events_bp, url_prefix="/api")
@@ -50,11 +49,7 @@ def create_app():
     app.register_blueprint(auth_bp, url_prefix="/api")
     app.register_blueprint(profile_bp, url_prefix="/api")
 
-    # My Events routes
-    from app.routes.my_events import my_events_bp
-    app.register_blueprint(my_events_bp, url_prefix="/api")
-
-    # Registration routes
+    # Member 4: registration, My events and tickets
     from app.routes.registrations import registrations_bp
     app.register_blueprint(registrations_bp, url_prefix="/api")
 

@@ -1,10 +1,18 @@
-
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/services/api_service.dart';
+import '../../data/mock/registration_mock.dart';
+import '../../data/models/event.dart';
+import '../../data/models/registration.dart';
+import '../../routes.dart';
+import '../../services/api_client.dart';
+import '../../services/registrations_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 
+/// Pages 12 (Upcoming) and 13 (Past). Each tab loads
+/// `GET /registrations/mine?when=...`. The list reloads after coming back
+/// from the ticket or from cancelling.
 class MyEventsScreen extends StatefulWidget {
   const MyEventsScreen({super.key});
 
@@ -13,543 +21,251 @@ class MyEventsScreen extends StatefulWidget {
 }
 
 class _MyEventsScreenState extends State<MyEventsScreen> {
-  bool _showPast = false;
-  bool _isLoading = true;
-  String? _error;
+  int _tab = 0;
+  MyEvents? _data;
 
-  List<Map<String, dynamic>> _events = [];
-  int _eventsAttended = 0;
-  int _clubsExplored = 0;
+  // Counts loads, so an answer for a tab that is no longer shown is ignored.
+  int _load = 0;
 
   @override
   void initState() {
     super.initState();
-    _loadEvents();
+    // After the first frame, so an error message can be shown.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _reload();
+    });
   }
 
-  Future<void> _loadEvents() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
+  Future<void> _reload() async {
+    final load = ++_load;
     try {
-      final endpoint = _showPast
-          ? '/api/my-events?when=past'
-          : '/api/my-events';
-
-      final response = await ApiService.get(endpoint);
-
-      final rawItems = response['items'] as List? ?? [];
-
-      final events = rawItems
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList();
-
-      final stats = response['stats'] as Map? ?? {};
-
-      if (!mounted) return;
-
-      setState(() {
-        _events = events;
-        _eventsAttended =
-            (stats['events_attended'] as num?)?.toInt() ?? 0;
-        _clubsExplored =
-            (stats['clubs_explored'] as num?)?.toInt() ?? 0;
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-
-      setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
-        _isLoading = false;
-      });
+      final data = await RegistrationsApi.mine(RegistrationMock.tabValues[_tab]);
+      if (mounted && load == _load) setState(() => _data = data);
+    } on ApiException catch (e) {
+      if (mounted && load == _load) showMessage(context, e.message);
     }
   }
 
-  void _changeTab(bool showPast) {
-    if (_showPast == showPast) return;
-
+  void _selectTab(int index) {
+    if (index == _tab) return;
     setState(() {
-      _showPast = showPast;
+      _tab = index;
+      // No loading state was designed, so the old tab's cards go away first.
+      _data = null;
     });
-
-    _loadEvents();
+    _reload();
   }
 
-  String _formatDate(dynamic value) {
-    if (value == null) return 'DATE NOT AVAILABLE';
-
-    final date = DateTime.tryParse(value.toString());
-    if (date == null) return 'DATE NOT AVAILABLE';
-
-    const months = [
-      'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-      'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
-    ];
-
-    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
-    final minute = date.minute.toString().padLeft(2, '0');
-    final period = date.hour >= 12 ? 'PM' : 'AM';
-
-    return '${months[date.month - 1]} ${date.day} · $hour:$minute $period';
-  }
-
-  String _eventStatus(Map<String, dynamic> item) {
-    final attended = item['attended'] == true;
-    return attended ? 'Attended' : 'Missed';
-  }
-
-  Widget _tabs() {
-    return Container(
-      height: 43,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.primaryTint,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          _tabButton('Upcoming', false),
-          _tabButton('Past', true),
-        ],
-      ),
-    );
-  }
-
-  Widget _tabButton(String label, bool past) {
-    final selected = _showPast == past;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => _changeTab(past),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: AppText(
-            label,
-            12,
-            selected ? FontWeight.w600 : FontWeight.w500,
-            selected ? AppColors.primaryDark : AppColors.textMuted,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _eventImage({bool large = false}) {
-    return Container(
-      width: large ? double.infinity : 76,
-      height: large ? 145 : 70,
-      decoration: BoxDecoration(
-        color: AppColors.primaryTint,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      alignment: Alignment.center,
-      child: AppText(
-        'EVENT',
-        11,
-        FontWeight.w600,
-        AppColors.primaryDark,
-      ),
-    );
-  }
-
-  Widget _upcomingCard(Map<String, dynamic> item, bool large) {
-    final event = Map<String, dynamic>.from(item['event'] as Map);
-
-    final title = event['title']?.toString() ?? 'Untitled event';
-    final location = event['location']?.toString() ?? 'Location unavailable';
-    final club = event['club_name']?.toString() ?? 'Unknown club';
-    final date = _formatDate(event['event_date']);
-
-    if (!large) {
-      return Container(
-        height: 94,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: [
-            SizedBox(width: 76, child: _eventImage()),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppText(
-                    date,
-                    10,
-                    FontWeight.w600,
-                    AppColors.primary,
-                  ),
-                  const SizedBox(height: 5),
-                  AppText(
-                    title,
-                    14,
-                    FontWeight.w600,
-                    AppColors.text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  AppText(
-                    'Confirmed · $location',
-                    11,
-                    FontWeight.w400,
-                    AppColors.textMuted,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _eventImage(large: true),
-          const SizedBox(height: 13),
-          AppText(
-            'CONFIRMED  ·  $date',
-            10,
-            FontWeight.w600,
-            AppColors.primaryDark,
-          ),
-          const SizedBox(height: 10),
-          AppText(
-            title,
-            18,
-            FontWeight.w700,
-            AppColors.text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 7),
-          AppText(
-            '$location · $club',
-            12,
-            FontWeight.w400,
-            AppColors.textMuted,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 14),
-
-          // Visual control only. Ticket functionality is outside this task.
-          Container(
-            height: 48,
-            width: double.infinity,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const AppText(
-              'View QR ticket',
-              14,
-              FontWeight.w600,
-              AppColors.surface,
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Visual control only. Cancellation functionality is outside this task.
-          const Center(
-            child: AppText(
-              'Cancel registration',
-              12,
-              FontWeight.w500,
-              AppColors.textMuted,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _pastCard(Map<String, dynamic> item) {
-    final event = Map<String, dynamic>.from(item['event'] as Map);
-
-    final title = event['title']?.toString() ?? 'Untitled event';
-    final club = event['club_name']?.toString() ?? 'Unknown club';
-    final date = _formatDate(event['event_date']);
-    final status = _eventStatus(item);
-
-    return Container(
-      height: 94,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          SizedBox(width: 76, child: _eventImage()),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AppText(
-                  date,
-                  10,
-                  FontWeight.w600,
-                  AppColors.primary,
-                ),
-                const SizedBox(height: 5),
-                AppText(
-                  title,
-                  14,
-                  FontWeight.w600,
-                  AppColors.text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                AppText(
-                  '$status · $club',
-                  11,
-                  FontWeight.w400,
-                  AppColors.textMuted,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _loadingOrError() {
-    if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 50),
-        child: Center(
-          child: CircularProgressIndicator(
-            color: AppColors.primary,
-          ),
-        ),
-      );
-    }
-
-    if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 35),
-        child: Column(
-          children: [
-            const AppText(
-              'Could not load your events.',
-              15,
-              FontWeight.w600,
-              AppColors.text,
-            ),
-            const SizedBox(height: 8),
-            AppText(
-              _error!,
-              12,
-              FontWeight.w400,
-              AppColors.textMuted,
-              align: TextAlign.center,
-            ),
-            const SizedBox(height: 15),
-            GestureDetector(
-              onTap: _loadEvents,
-              child: const AppText(
-                'Try again',
-                13,
-                FontWeight.w600,
-                AppColors.primary,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return const SizedBox.shrink();
-  }
-
-  Widget _emptyState() {
-    return const Padding(
-      padding: EdgeInsets.only(top: 45),
-      child: Center(
-        child: Column(
-          children: [
-            AppText(
-              'No events here yet.',
-              16,
-              FontWeight.w600,
-              AppColors.text,
-            ),
-            SizedBox(height: 8),
-            AppText(
-              'Your registered events will appear here.',
-              12,
-              FontWeight.w400,
-              AppColors.textMuted,
-              align: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _upcomingContent() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const InfoBanner(
-          title: "You're on the list.",
-          body: 'Your registered campus events will appear here.',
-          titleSize: 17,
-          titleWeight: FontWeight.w600,
-          bodySize: 12,
-          height: 80,
-        ),
-        const SizedBox(height: 20),
-        if (_isLoading || _error != null)
-          _loadingOrError()
-        else if (_events.isEmpty)
-          _emptyState()
-        else
-          ..._events.asMap().entries.map(
-            (entry) => Padding(
-              padding: EdgeInsets.only(
-                bottom: entry.key == _events.length - 1 ? 0 : 16,
-              ),
-              child: _upcomingCard(entry.value, entry.key == 0),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _pastContent() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const AppText(
-          'Good times, kept here.',
-          23,
-          FontWeight.w700,
-          AppColors.text,
-        ),
-        const SizedBox(height: 8),
-        const AppText(
-          'A look back at the moments you showed up for.',
-          13,
-          FontWeight.w400,
-          AppColors.textMuted,
-        ),
-        const SizedBox(height: 22),
-
-        if (_isLoading || _error != null)
-          _loadingOrError()
-        else if (_events.isEmpty)
-          _emptyState()
-        else
-          ..._events.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: _pastCard(item),
-            ),
-          ),
-
-        const SizedBox(height: 14),
-
-        Container(
-          height: 99,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: AppColors.primaryTint,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppText(
-                      '$_eventsAttended',
-                      27,
-                      FontWeight.w700,
-                      AppColors.primaryDark,
-                    ),
-                    const SizedBox(height: 5),
-                    const AppText(
-                      'Events attended',
-                      11,
-                      FontWeight.w400,
-                      AppColors.primaryDark,
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppText(
-                      '$_clubsExplored',
-                      27,
-                      FontWeight.w700,
-                      AppColors.primaryDark,
-                    ),
-                    const SizedBox(height: 5),
-                    const AppText(
-                      'Clubs explored',
-                      11,
-                      FontWeight.w400,
-                      AppColors.primaryDark,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+  Future<void> _open(String route, Object argument) async {
+    await Navigator.pushNamed(context, route, arguments: argument);
+    if (mounted) _reload();
   }
 
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      title: 'My events',
+      title: RegistrationMock.myEventsTitle,
       bottomBar: const StudentNavBar(index: 1),
+      // Material's default text style has a taller line height than the design.
+      // An empty style lets Inter use its own.
+      child: DefaultTextStyle(
+        style: const TextStyle(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 23),
+            AppSegmented(
+              labels: RegistrationMock.tabs,
+              index: _tab,
+              onChanged: _selectTab,
+            ),
+            if (_data != null)
+              ...(_tab == 0 ? _upcoming(_data!.items) : _past(_data!)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _upcoming(List<MyEventItem> items) {
+    if (items.isEmpty) return const [];
+    const covers = RegistrationMock.upcomingCovers;
+    return [
+      const SizedBox(height: 20),
+      InfoBanner(
+        title: RegistrationMock.upcomingBannerTitle,
+        body: RegistrationMock.upcomingBannerBody(
+          formatMonthDay(items.first.event.eventDate),
+        ),
+        titleSize: 17,
+        gap: 8.2,
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+        height: 80,
+      ),
+      const SizedBox(height: 20),
+      _NextEventCard(
+        item: items.first,
+        cover: covers.first,
+        onTicket: () =>
+            _open(Routes.ticket, items.first.registrationId),
+        onCancel: () => _open(Routes.cancelRegistration, items.first),
+      ),
+      for (var i = 1; i < items.length; i++) ...[
+        const SizedBox(height: 20),
+        EventTile(
+          image: covers[i % covers.length],
+          date: formatEventCardDate(items[i].event.eventDate),
+          title: items[i].event.title,
+          subtitle: RegistrationMock.joined([
+            RegistrationMock.confirmed,
+            items[i].event.location,
+          ]),
+          onTap: () => _open(Routes.ticket, items[i].registrationId),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _past(MyEvents data) {
+    const covers = RegistrationMock.pastCovers;
+    return [
+      const SizedBox(height: 22),
+      const AppText(
+        RegistrationMock.pastTitle,
+        23,
+        FontWeight.w700,
+        AppColors.text,
+      ),
+      const SizedBox(height: 24.2),
+      const AppText(
+        RegistrationMock.pastBody,
+        13,
+        FontWeight.w400,
+        AppColors.textMuted,
+      ),
+      const SizedBox(height: 2.3),
+      for (var i = 0; i < data.items.length; i++) ...[
+        const SizedBox(height: 20),
+        EventTile(
+          image: covers[i % covers.length],
+          date: formatEventCardDate(data.items[i].event.eventDate),
+          title: data.items[i].event.title,
+          subtitle: RegistrationMock.joined([
+            data.items[i].attended
+                ? RegistrationMock.attended
+                : RegistrationMock.missed,
+            data.items[i].event.clubName,
+          ]),
+        ),
+      ],
+      const SizedBox(height: 20),
+      _Stats(attended: data.eventsAttended, explored: data.clubsExplored),
+    ];
+  }
+}
+
+/// The big card for the next event, with the photo and the two actions.
+class _NextEventCard extends StatelessWidget {
+  const _NextEventCard({
+    required this.item,
+    required this.cover,
+    required this.onTicket,
+    required this.onCancel,
+  });
+
+  final MyEventItem item;
+  final String cover;
+  final VoidCallback onTicket;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final event = item.event;
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _tabs(),
-          const SizedBox(height: 20),
-          _showPast ? _pastContent() : _upcomingContent(),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.asset(
+              'assets/images/$cover',
+              height: 145,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(height: 13),
+          AppText(
+            RegistrationMock.bigCardDate(formatShortDateTime(event.eventDate)),
+            10,
+            FontWeight.w600,
+            AppColors.primaryDark,
+          ),
+          const SizedBox(height: 15.9),
+          AppText(event.title, 18, FontWeight.w700, AppColors.text),
+          const SizedBox(height: 15.2),
+          AppText(
+            RegistrationMock.joined([event.location, event.clubName]),
+            12,
+            FontWeight.w400,
+            AppColors.textMuted,
+          ),
+          const SizedBox(height: 13.5),
+          AppButton(RegistrationMock.viewTicket, onPressed: onTicket),
+          const SizedBox(height: 13),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onCancel,
+            child: const AppText(
+              RegistrationMock.cancelRegistration,
+              12,
+              FontWeight.w500,
+              AppColors.textMuted,
+              align: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 15.5),
         ],
       ),
     );
   }
+}
+
+/// The purple box under the Past list.
+class _Stats extends StatelessWidget {
+  const _Stats({required this.attended, required this.explored});
+
+  final int attended;
+  final int explored;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 99),
+      padding: const EdgeInsets.fromLTRB(20, 22, 10, 14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryTint,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 159,
+            child: _stat('$attended', RegistrationMock.eventsAttended),
+          ),
+          Expanded(child: _stat('$explored', RegistrationMock.clubsExplored)),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(String value, String label) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      AppText(value, 27, FontWeight.w700, AppColors.primaryDark),
+      const SizedBox(height: 9.3),
+      AppText(label, 11, FontWeight.w400, AppColors.primaryDark),
+    ],
+  );
 }

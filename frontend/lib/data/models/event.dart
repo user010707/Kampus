@@ -105,3 +105,38 @@ String toApiDate(DateTime date) {
   return '${date.year}-${two(date.month)}-${two(date.day)}'
       'T${two(date.hour)}:${two(date.minute)}:00';
 }
+
+const _monthNames = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+const _dayNames = [
+  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+];
+
+/// 10:00 AM
+String formatClockTime(DateTime date) {
+  final shown = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final period = date.hour < 12 ? 'AM' : 'PM';
+  return '$shown:${date.minute.toString().padLeft(2, '0')} $period';
+}
+
+/// December 17
+String formatMonthDay(DateTime date) =>
+    '${_monthNames[date.month - 1]} ${date.day}';
+
+/// Thursday, December 17
+String formatLongDay(DateTime date) =>
+    '${_dayNames[date.weekday - 1]}, ${formatMonthDay(date)}';
+
+/// DEC 17, 10:00 AM, as on the big My events card.
+String formatShortDateTime(DateTime date) =>
+    '${_months[date.month - 1].toUpperCase()} ${date.day}, '
+    '${formatClockTime(date)}';
+
+/// THU, DEC 17 · 10:00 AM, as on the ticket.
+String formatTicketDate(DateTime date) =>
+    '${_dayNames[date.weekday - 1].substring(0, 3).toUpperCase()}, '
+    '${_months[date.month - 1].toUpperCase()} ${date.day} · '
+    '${formatClockTime(date)}';
