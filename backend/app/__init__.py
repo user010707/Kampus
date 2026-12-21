@@ -31,6 +31,10 @@ def create_app():
     from app.routes.categories import categories_bp
     app.register_blueprint(categories_bp, url_prefix="/api")
 
+    # Discovery: browsing events (so far only by club)
+    from app.routes.discovery import discovery_bp
+    app.register_blueprint(discovery_bp, url_prefix="/api")
+
     # Member 1: authentication, profile and settings
     from app.routes.auth import auth_bp
     from app.routes.profile import profile_bp

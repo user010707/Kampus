@@ -8,6 +8,121 @@ import 'package:http/testing.dart';
 class FakeBackend {
   final requests = <http.Request>[];
   final users = <String, Map<String, dynamic>>{};
+
+  /// Clubs, in the shape of the contract's `club` object.
+  final clubs = <Map<String, dynamic>>[];
+
+  /// Upcoming published events, for `GET /events?club_id=`.
+  final upcomingEvents = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> addClub(
+    String name, {
+    String? category = 'Technology',
+    int members = 0,
+    String? description,
+    String? contactEmail,
+    String? socialLink,
+    int? foundedYear,
+  }) {
+    final club = <String, dynamic>{
+      'club_id': clubs.length + 1,
+      'name': name,
+      'category_id': category == null ? null : 1,
+      'category': category,
+      'description': description,
+      'contact_email': contactEmail,
+      'social_link': socialLink,
+      'member_count': members,
+      'event_count': 0,
+      'founded_year': foundedYear,
+      'is_following': false,
+    };
+    clubs.add(club);
+    return club;
+  }
+
+  void addUpcomingEvent(int clubId, String title, String eventDate) {
+    final club = clubs.firstWhere((c) => c['club_id'] == clubId);
+    upcomingEvents.add({
+      'event_id': upcomingEvents.length + 1,
+      'club_id': clubId,
+      'club_name': club['name'],
+      'category_id': 1,
+      'category': 'Technology',
+      'title': title,
+      'description': null,
+      'event_date': eventDate,
+      'end_date': null,
+      'location': null,
+      'capacity': null,
+      'registered_count': 0,
+      'spots_left': null,
+      'price': 0,
+      'is_free': true,
+      'status': 'published',
+      'is_saved': false,
+      'is_registered': false,
+      'registration_id': null,
+    });
+  }
+
+  /// Endpoints 12 to 16, 21, and the club filter of 22. Null when [path] is
+  /// not one of them.
+  http.Response? _clubs(
+    String method,
+    String path,
+    Map<String, String> query,
+    Map<String, dynamic> body,
+  ) {
+    if (method == 'GET' && path == '/categories') {
+      return _json([
+        for (final (i, name) in ['Technology', 'Arts', 'Social'].indexed)
+          {'category_id': i + 1, 'name': name},
+      ]);
+    }
+    if (method == 'GET' && path == '/clubs') {
+      final search = (query['search'] ?? '').toLowerCase();
+      return _json([
+        for (final club in clubs)
+          if ((club['name'] as String).toLowerCase().contains(search) &&
+              (query['category'] == null ||
+                  club['category'] == query['category']))
+            club,
+      ]);
+    }
+    if (method == 'GET' && path == '/events' && query['club_id'] != null) {
+      final clubId = int.parse(query['club_id']!);
+      return _json([
+        for (final event in upcomingEvents)
+          if (event['club_id'] == clubId) event,
+      ]);
+    }
+    final match = RegExp(r'^/clubs/(\d+)(/follow)?$').firstMatch(path);
+    if (match == null) return null;
+    final id = int.parse(match.group(1)!);
+    final club = clubs.where((c) => c['club_id'] == id).firstOrNull;
+    if (club == null) return _json({'error': 'Club not found'}, 404);
+    if (match.group(2) == null) {
+      if (method == 'GET') return _json(club);
+      if (method == 'PUT') {
+        if ((body['name'] as String? ?? 'x').isEmpty) {
+          return _json({'error': 'Club name is required'}, 400);
+        }
+        club.addAll(body);
+        return _json(club);
+      }
+      return null;
+    }
+    final follow = method == 'POST';
+    if (follow != club['is_following']) {
+      club['member_count'] = (club['member_count'] as int) + (follow ? 1 : -1);
+    }
+    club['is_following'] = follow;
+    return _json({
+      'is_following': club['is_following'],
+      'member_count': club['member_count'],
+    });
+  }
   bool reminders = true;
   String profileName = 'Sara Ali';
   String studentId = 'S100';
@@ -192,6 +307,13 @@ class FakeBackend {
         'error': 'Your session has expired, please log in again',
       }, 401);
     }
+    final clubAnswer = _clubs(
+      request.method,
+      path,
+      request.url.queryParameters,
+      body,
+    );
+    if (clubAnswer != null) return clubAnswer;
     switch ('${request.method} $path') {
       case 'PUT /profile':
         profileName = body['full_name'] as String? ?? profileName;

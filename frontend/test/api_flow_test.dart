@@ -286,195 +286,161 @@ void main() {
     });
   });
 
-  group('club events', () {
-    setUp(() async {
-      await Session.start({
-        'token': 'token-5',
-        'user': {
-          'user_id': 5,
-          'full_name': 'Rep',
-          'email': 'rep@nile.edu',
-          'role': 'club_representative',
-          'student_id': null,
-          'university_id': 1,
-          'club_id': 2,
-          'club_status': 'approved',
-        },
-      });
+  group('clubs', () {
+    Future<void> logIn({required bool rep}) => Session.start({
+      'token': 'token-1',
+      'user': {
+        'user_id': 1,
+        'full_name': 'Sara Ali',
+        'email': 'sara@nile.edu',
+        'role': rep ? 'club_representative' : 'student',
+        'student_id': rep ? null : 'S100',
+        'university_id': 1,
+        'club_id': rep ? 1 : null,
+        'club_status': rep ? 'approved' : null,
+      },
     });
 
-    final trash = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'trash');
-    String day(DateTime d) =>
-        '${d.year}-${d.month.toString().padLeft(2, '0')}-'
-        '${d.day.toString().padLeft(2, '0')}';
+    Iterable<http.Request> sent(String method) =>
+        backend.requests.where((r) => r.method == method);
 
-    testWidgets('manage events shows each tab from the server', (t) async {
+    testWidgets('the list shows server clubs, filters and searches', (t) async {
+      await logIn(rep: false);
       backend
-        ..addEvent('Campus Innovation Summit', registered: 248, capacity: 300)
-        ..addEvent('Open Mic', status: 'draft');
-      await openAt(t, Routes.manageEvents);
-      expect(backend.requests.last.url.toString(),
-          'http://test/api/clubs/2/events?status=published');
-      expect(find.text('Campus Innovation Summit'), findsOneWidget);
-      expect(find.text('248 / 300 registered'), findsOneWidget);
-      expect(find.text('JAN 10 · 10:00 AM'), findsOneWidget);
-      expect(find.text('Open Mic'), findsNothing);
+        ..addClub('Innovation Society', members: 642)
+        ..addClub('Design Collective', category: 'Arts', members: 1)
+        ..addClub('Chess Club', category: null, members: 3);
+      await openAt(t, Routes.clubs);
 
-      await tapText(t, 'Drafts');
-      expect(backend.requests.last.url.query, 'status=draft');
-      expect(find.text('Open Mic'), findsOneWidget);
-      expect(find.text('Draft'), findsOneWidget);
-      expect(find.text('0 registered'), findsOneWidget);
-    });
-
-    testWidgets('create event sends the form and the list reloads', (t) async {
-      await openAt(t, Routes.manageEvents);
-      await tapText(t, '+  Create event');
-      await t.enterText(field('Give your event a great name'), 'Hack Night');
-      await pick(t, 'Choose a category', 'Arts');
-      await tapText(t, 'Select date');
-      await tapText(t, 'OK');
-      await tapText(t, 'Start – end');
-      await tapText(t, 'OK'); // start: 10:00
-      await tapText(t, 'OK'); // end: also 10:00
-      await t.enterText(field('Number of spots'), '50');
-      await tapText(t, 'Publish event');
-
-      final today = day(DateTime.now());
-      final post = backend.requests.firstWhere((r) => r.method == 'POST');
-      expect(jsonDecode(post.body), {
-        'title': 'Hack Night',
-        'description': '',
-        'category': 'Arts',
-        'event_date': '${today}T10:00:00',
-        'end_date': '${today}T10:00:00',
-        'location': '',
-        'capacity': 50,
-        'price': 0,
-        'status': 'published',
-      });
-      expect(find.text('Manage events'), findsOneWidget);
-      expect(find.text('Hack Night'), findsOneWidget);
-      expect(find.text('0 / 50 registered'), findsOneWidget);
-    });
-
-    testWidgets('save draft sends status draft', (t) async {
-      await openAt(t, Routes.manageEvents);
-      await tapText(t, '+  Create event');
-      await t.enterText(field('Give your event a great name'), 'Later');
-      await tapText(t, 'Select date');
-      await tapText(t, 'OK');
-      await tapText(t, 'Start – end');
-      await tapText(t, 'OK');
-      await tapText(t, 'OK');
-      await tapText(t, 'Save draft');
-      expect(backend.events.single['status'], 'draft');
-      expect(find.text('Manage events'), findsOneWidget);
-    });
-
-    testWidgets('create event checks the date first, then shows server errors',
-        (t) async {
-      await openAt(t, Routes.manageEvents);
-      await tapText(t, '+  Create event');
-      await tapText(t, 'Publish event');
-      expect(find.text('Choose a date for the event'), findsOneWidget);
-      expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
-
-      await tapText(t, 'Select date');
-      await tapText(t, 'OK');
-      await tapText(t, 'Publish event');
-      expect(find.text('Choose a start and end time'), findsOneWidget);
-
-      await tapText(t, 'Start – end');
-      await tapText(t, 'OK');
-      await tapText(t, 'OK');
-      await tapText(t, 'Publish event');
-      expect(find.text('Title is required'), findsOneWidget);
-      expect(find.text('Create an event'), findsOneWidget);
-    });
-
-    testWidgets('edit event is pre-filled and sends the changes', (t) async {
-      backend.addEvent(
-        'Campus Innovation Summit',
-        registered: 248,
-        capacity: 300,
-        location: 'Main Auditorium',
-      );
-      await openAt(t, Routes.manageEvents);
-      await tapText(t, 'Edit event');
       for (final text in [
-        'Campus Innovation Summit',
-        'Technology',
-        'Jan 10, 2027',
-        '10 AM – 4 PM',
-        'Main Auditorium',
-        '300 students',
-        '248 students will be notified of important changes.',
+        'All clubs', 'Technology', 'Arts', 'Social', // chips from /categories
+        '3 clubs',
+        'Technology · 642 members',
+        'Arts · 1 member',
+        '3 members',
       ]) {
-        expect(find.text(text), findsOneWidget, reason: text);
+        expect(find.text(text), findsWidgets, reason: text);
       }
-      await t.enterText(find.byType(TextField).first, 'Innovation Summit');
+
+      await tapText(t, 'Arts');
+      expect(backend.requests.last.url.query, 'category=Arts');
+      expect(find.text('1 club'), findsOneWidget);
+      expect(find.text('Innovation Society'), findsNothing);
+
+      await tapText(t, 'All clubs');
+      await t.enterText(find.byType(TextField).first, 'chess');
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(backend.requests.last.url.query, 'search=chess');
+      expect(find.text('Chess Club'), findsOneWidget);
+      expect(find.text('Design Collective'), findsNothing);
+    });
+
+    testWidgets('club details shows the club, its events, and follows it', (
+      t,
+    ) async {
+      await logIn(rep: false);
+      backend.addClub(
+        'Innovation Society',
+        members: 642,
+        description: 'We bring together thinkers.',
+        foundedYear: 2021,
+      );
+      backend.addUpcomingEvent(1, 'Campus Innovation Summit', '2027-12-17T10:00:00');
+      await openAt(t, Routes.clubs);
+      await tapText(t, 'Innovation Society');
+
+      expect(backend.requests.any((r) => r.url.path == '/api/clubs/1'), isTrue);
+      expect(
+        backend.requests.any((r) => r.url.query == 'club_id=1&limit=3'),
+        isTrue,
+      );
+      for (final text in [
+        'Innovation Society',
+        'Technology',
+        '642',
+        '2021',
+        'We bring together thinkers.',
+        'DEC 17 · 10:00 AM',
+        'Campus Innovation Summit',
+        'Innovation Society · Free',
+      ]) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+
+      await tapText(t, 'Follow club');
+      expect(sent('POST').single.url.path, '/api/clubs/1/follow');
+      expect(find.text('643'), findsOneWidget);
+      expect(find.text('Following'), findsOneWidget);
+
+      await tapText(t, 'Following');
+      expect(sent('DELETE').single.url.path, '/api/clubs/1/follow');
+      expect(find.text('642'), findsOneWidget);
+      expect(find.text('Follow club'), findsOneWidget);
+    });
+
+    testWidgets('club details hides empty sections', (t) async {
+      await logIn(rep: false);
+      backend.addClub('Quiet Club');
+      await openAt(t, Routes.clubs);
+      await tapText(t, 'Quiet Club');
+      expect(find.text('–'), findsOneWidget); // no founding year
+      expect(find.text('Built for the curious'), findsNothing);
+      expect(find.text('Upcoming events'), findsNothing);
+    });
+
+    testWidgets('club profile loads the club and saves changes', (t) async {
+      await logIn(rep: true);
+      backend.addClub(
+        'Innovation Society',
+        description: 'We bring together thinkers.',
+        contactEmail: 'innovation@nile.edu',
+        socialLink: '@nile.innovation',
+      );
+      await openAt(t, Routes.clubProfile);
+      for (final text in [
+        'Innovation Society',
+        'Technology',
+        'We bring together thinkers.',
+        'innovation@nile.edu',
+        '@nile.innovation',
+        'Your club profile is visible to all students at Nile University.',
+      ]) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+
+      await t.enterText(field('Your club’s name'), 'Innovation Hub');
+      await pick(t, 'Technology', 'Social');
       await tapText(t, 'Save changes');
 
-      final put = backend.requests.singleWhere((r) => r.method == 'PUT');
-      expect(put.url.path, '/api/events/1');
+      final put = sent('PUT').single;
+      expect(put.url.path, '/api/clubs/1');
       expect(jsonDecode(put.body), {
-        'title': 'Innovation Summit',
-        'description': '',
-        'category': 'Technology',
-        'event_date': '2027-01-10T10:00:00',
-        'end_date': '2027-01-10T16:00:00',
-        'location': 'Main Auditorium',
-        'capacity': 300,
-        'price': 0,
+        'name': 'Innovation Hub',
+        'category': 'Social',
+        'description': 'We bring together thinkers.',
+        'contact_email': 'innovation@nile.edu',
+        'social_link': '@nile.innovation',
       });
-      expect(find.text('Manage events'), findsOneWidget);
-      expect(find.text('Innovation Summit'), findsOneWidget);
+      expect(find.text('Club profile saved'), findsOneWidget);
     });
 
-    testWidgets('a draft is published from edit event', (t) async {
-      backend.addEvent('Open Mic', status: 'draft');
-      await openAt(t, Routes.manageEvents);
-      await tapText(t, 'Drafts');
-      await tapText(t, 'Edit event');
-      await tapText(t, 'Publish event');
-      final put = backend.requests.singleWhere((r) => r.method == 'PUT');
-      expect(jsonDecode(put.body)['status'], 'published');
-      expect(find.text('Open Mic'), findsNothing); // not a draft any more
+    testWidgets('club profile shows server errors', (t) async {
+      await logIn(rep: true);
+      backend.addClub('Innovation Society');
+      await openAt(t, Routes.clubProfile);
+      await t.enterText(field('Your club’s name'), '');
+      await tapText(t, 'Save changes');
+      expect(find.text('Club name is required'), findsOneWidget);
     });
 
-    testWidgets('delete event cancels it and goes back to the list', (t) async {
-      backend.addEvent('Campus Innovation Summit', registered: 248);
-      await openAt(t, Routes.manageEvents);
-      await t.tap(trash);
-      await t.pumpAndSettle();
-      expect(
-        find.text(
-          'This will permanently remove the event and invalidate all 248 '
-          'registered students’ tickets.',
-        ),
-        findsOneWidget,
-      );
-      await tapText(t, 'Delete event');
-
-      expect(backend.requests.last.method, 'GET'); // the list reloaded
-      expect(
-        backend.requests.where((r) => r.method == 'DELETE').single.url.path,
-        '/api/events/1',
-      );
-      expect(find.text('Manage events'), findsOneWidget);
-      expect(find.text('Event deleted'), findsOneWidget);
-      expect(find.text('Campus Innovation Summit'), findsNothing);
-    });
-
-    testWidgets('keep event goes back without deleting', (t) async {
-      backend.addEvent('Campus Innovation Summit');
-      await openAt(t, Routes.manageEvents);
-      await t.tap(trash);
-      await t.pumpAndSettle();
-      await tapText(t, 'Keep event');
-      expect(backend.requests.where((r) => r.method == 'DELETE'), isEmpty);
-      expect(find.text('Campus Innovation Summit'), findsOneWidget);
+    testWidgets('preview opens the representative’s own club', (t) async {
+      await logIn(rep: true);
+      backend.addClub('Innovation Society', members: 7);
+      await openAt(t, Routes.clubProfile);
+      await tapText(t, 'Preview');
+      expect(find.text('Club details'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
     });
   });
 }
