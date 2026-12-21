@@ -1,115 +1,113 @@
-﻿// Static mock content for the Event Discovery screens.
-// Keep all discovery screen text and event data here.
+// The fixed text of the Event Discovery screens. Events, categories, clubs
+// and names come from the server; the helpers below turn them into text.
 
 abstract final class DiscoveryMock {
-  static const universityName = 'NORTHBRIDGE UNIVERSITY';
-  static const greeting = 'Hey Alex, find your next.';
+  /// Hey Alex, find your next.
+  static String greeting(String fullName) {
+    final first = fullName.trim().split(RegExp(r'\s+')).first;
+    return first.isEmpty ? 'Find your next.' : 'Hey $first, find your next.';
+  }
+
   static const searchHint = 'Search events, clubs, and more';
 
-  static const discoverCategories = [
-    'For you',
-    'Tech',
-    'Arts',
-    'Social',
-  ];
+  /// The first chip on Discover. The others are the categories.
+  static const forYou = 'For you';
 
-  static const searchCategories = [
-    'All events',
-    'This month',
-    'Free',
-  ];
+  static const searchCategories = ['All events', 'This month', 'Free'];
 
   static const spotlightTitle = 'The campus spotlight';
   static const comingUpTitle = 'Coming up for you';
+  static const seeAll = 'See all';
+  static const viewAll = 'View all';
 
-  static const summit = {
-    'image': 'innovation_summit.jpg',
-    'date': 'THU, DEC 17 · 10:00 AM',
-    'shortDate': 'DEC 17 · 10:00 AM',
-    'title': 'Campus Innovation Summit',
-    'subtitle': 'Main Auditorium  ·  Free entry',
-    'club': 'Innovation Society',
-  };
+  /// How many events Discover shows: one spotlight, the rest coming up.
+  static const discoverCount = 4;
 
-  static const designJam = {
-    'image': 'design_workshop.jpg',
-    'date': 'SAT, DEC 19 · 2:00 PM',
-    'shortDate': 'DEC 19 · 2:00 PM',
-    'title': 'Design Jam ’26',
-    'subtitle': 'Innovation Society · Free',
-    'club': 'Innovation Society',
-  };
+  /// The photos, in the order drawn. Events have no photo yet.
+  static const covers = ['innovation_summit.jpg', 'design_workshop.jpg'];
 
-  static const foundersCoffee = {
-    'image': 'innovation_summit.jpg',
-    'date': 'DEC 22 · 11:00 AM',
-    'title': 'Founders & Coffee',
-    'subtitle': 'Entrepreneurship Club · Free',
-    'club': 'Entrepreneurship Club',
-  };
+  static String price(bool isFree) => isFree ? 'Free' : 'Paid';
+
+  /// Main Auditorium  ·  Free entry (two spaces each side, as drawn).
+  static String spotlightSubtitle(String? location, bool isFree) =>
+      [?location, isFree ? 'Free entry' : 'Paid entry'].join('  ·  ');
+
+  /// Innovation Society · Free
+  static String tileSubtitle(String clubName, bool isFree) =>
+      '$clubName · ${price(isFree)}';
 
   static const searchResultsTitle = 'Find your next event';
-  static const searchInitialValue = 'Innovation';
-  static const resultsHeading = 'Results for “Innovation”';
-  static const resultsCount = '3 events';
 
-  static const searchResults = [
-    summit,
-    designJam,
-    foundersCoffee,
-  ];
+  /// Results for “Innovation”, or Upcoming events with no search.
+  static String resultsHeading(String search) => search.trim().isEmpty
+      ? 'Upcoming events'
+      : 'Results for “${search.trim()}”';
 
-  static const curiosityBannerTitle =
-      'A little curiosity goes a long way.';
+  /// 3 events
+  static String eventCount(int n) => n == 1 ? '1 event' : '$n events';
+
+  static const curiosityBannerTitle = 'A little curiosity goes a long way.';
   static const curiosityBannerBody =
       'Try a club, a topic, or something entirely new.';
 
   static const filterTitle = 'Filter events';
+  static const reset = 'Reset';
   static const filterHeading = 'A little more you.';
   static const filterDescription =
       'Find what fits your interests and schedule.';
+  static const categoryLabel = 'Category';
+  static const whenLabel = 'When';
+  static const organizedBy = 'Organized by';
 
-  static const filterCategories = [
-    'All categories',
-    'Technology',
-    'Arts',
-    'Social',
-    'Sports',
-    'Career',
+  /// The first category chip. The others come from `GET /categories`.
+  static const allCategories = 'All categories';
+  static const filterTimes = ['Any time', 'Today', 'This week'];
+
+  /// The date row when no dates are chosen.
+  static const anyDate = 'Any date';
+
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
-  static const filterTimes = [
-    'Any time',
-    'Today',
-    'This week',
-  ];
+  /// Dec, for the date row (Dec 14 – Dec 20, 2026).
+  static String monthShort(int month) => _months[month - 1];
 
-  static const dateRange = 'Dec 14 – Dec 20, 2026';
+  /// The first club. The others come from `GET /clubs`.
+  static const allClubs = 'All clubs';
 
-  static const clubs = [
-    'All clubs',
-    'Innovation Society',
-    'Design Collective',
-  ];
-
-  static const showEventsLabel = 'Show 8 events';
+  /// Show 8 events
+  static String showEvents(int n) => n == 1 ? 'Show 1 event' : 'Show $n events';
 
   static const eventDetailsTitle = 'Event details';
-  static const eventTags = ['Technology', 'Free entry'];
-  static const eventTitleLine1 = 'Campus Innovation';
-  static const eventTitleLine2 = 'Summit';
-  static const eventDateTime = 'Thu, Dec 17 · 10:00 AM – 4:00 PM';
-  static const eventLocation =
-      'Main Auditorium, Northbridge University';
-  static const eventDescriptionHeading =
-      'Ideas that start something.';
-  static const eventDescription =
-      'Meet student founders, explore bold ideas, and\n'
-      'connect with the people building what’s next. Talks,\n'
-      'demos, and conversations worth having.';
-  static const eventClub = 'Innovation Society';
-  static const eventAttendance = '248 going · 52 spots left';
-  static const registerLabel = 'Register for free';
-  static const ticketFooter =
-      'One ticket per student · Cancel anytime';
+  static const freeEntry = 'Free entry';
+
+  /// The heading above the description. The design's heading was written for
+  /// one event, so events show this instead.
+  static const aboutHeading = 'About this event';
+
+  /// 248 going · 52 spots left
+  static String attendance(int registered, int? spotsLeft) {
+    final going = '$registered going';
+    if (spotsLeft == null) return going;
+    return spotsLeft == 1
+        ? '$going · 1 spot left'
+        : '$going · $spotsLeft spots left';
+  }
+
+  static String registerLabel(bool isFree) =>
+      isFree ? 'Register for free' : 'Register';
+  static const viewTicket = 'View my ticket';
+  static const ticketFooter = 'One ticket per student · Cancel anytime';
 }

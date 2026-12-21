@@ -1,9 +1,18 @@
 ﻿import 'package:material_ui/material_ui.dart';
 
 import '../../data/mock/discovery_mock.dart';
+import '../../data/models/club.dart';
+import '../../services/api_client.dart';
+import '../../services/clubs_api.dart';
+import '../../services/discovery_api.dart';
+import '../../services/events_api.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/messages.dart';
 
+/// Page 10. Opened with the current [EventFilter]; "Show N events" goes back
+/// with the new one. Categories come from `GET /categories`, clubs from
+/// `GET /clubs`, and N from `GET /events` with the choices made here.
 class FilterEventsScreen extends StatefulWidget {
   const FilterEventsScreen({super.key});
 
@@ -11,71 +20,162 @@ class FilterEventsScreen extends StatefulWidget {
   State<FilterEventsScreen> createState() => _FilterEventsScreenState();
 }
 
-class _FilterEventsScreenState extends State<FilterEventsScreen> {
-  int _selectedCategory = 1;
-  int _selectedTime = 2;
-  int _selectedClub = 1;
+/// The "When" chips. [custom] is a range picked on the date row.
+enum _When { any, today, week, custom }
 
-  DateTimeRange _dateRange = DateTimeRange(
-    start: DateTime(2026, 12, 14),
-    end: DateTime(2026, 12, 20),
+class _FilterEventsScreenState extends State<FilterEventsScreen> {
+  EventFilter _incoming = const EventFilter();
+  List<String> _categories = const [];
+  List<Club> _clubs = const [];
+
+  String? _category;
+  _When _when = _When.any;
+  DateTimeRange? _customRange;
+  Club? _club;
+  int? _clubId;
+
+  int? _count;
+  int _load = 0;
+
+  static DateTime get _today {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  /// Today until Sunday. Earlier days of the week are over.
+  static DateTimeRange get _thisWeek => DateTimeRange(
+    start: _today,
+    end: _today.add(Duration(days: DateTime.sunday - _today.weekday)),
   );
 
-  void _resetFilters() {
-    setState(() {
-      _selectedCategory = 1;
-      _selectedTime = 2;
-      _selectedClub = 1;
-      _dateRange = DateTimeRange(
-        start: DateTime(2026, 12, 14),
-        end: DateTime(2026, 12, 20),
-      );
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final argument = ModalRoute.of(context)?.settings.arguments;
+      if (argument is EventFilter) _start(argument);
+      _loadChoices();
+      _recount();
     });
   }
 
-  String _formatDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
+  void _start(EventFilter filter) {
+    _incoming = filter;
+    _category = filter.category;
+    _clubId = filter.clubId;
+    final from = filter.dateFrom;
+    final to = filter.dateTo;
+    final week = _thisWeek;
+    setState(() {
+      if (from == null && to == null) {
+        _when = _When.any;
+      } else if (from == _today && to == _today) {
+        _when = _When.today;
+      } else if (from == week.start && to == week.end) {
+        _when = _When.week;
+      } else if (from != null && to != null) {
+        _when = _When.custom;
+        _customRange = DateTimeRange(start: from, end: to);
+      }
+    });
+  }
 
-    return '${months[date.month - 1]} ${date.day}';
+  Future<void> _loadChoices() async {
+    try {
+      final results = await Future.wait([
+        EventsApi.categories(),
+        ClubsApi.clubs(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _categories = results[0] as List<String>;
+        _clubs = results[1] as List<Club>;
+        _club = _clubs.where((c) => c.clubId == _clubId).firstOrNull;
+      });
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    }
+  }
+
+  DateTimeRange? get _range => switch (_when) {
+    _When.any => null,
+    _When.today => DateTimeRange(start: _today, end: _today),
+    _When.week => _thisWeek,
+    _When.custom => _customRange,
+  };
+
+  EventFilter get _filter => _incoming.copyWith(
+    category: () => _category,
+    clubId: () => _clubId,
+    clubName: () => _club?.name,
+    dateFrom: () => _range?.start,
+    dateTo: () => _range?.end,
+  );
+
+  /// How many events the button shows.
+  Future<void> _recount() async {
+    final load = ++_load;
+    try {
+      final events = await DiscoveryApi.events(_filter, limit: 200);
+      if (mounted && load == _load) setState(() => _count = events.length);
+    } on ApiException catch (e) {
+      if (mounted && load == _load) showMessage(context, e.message);
+    }
+  }
+
+  void _change(VoidCallback change) {
+    setState(change);
+    _recount();
+  }
+
+  void _resetFilters() => _change(() {
+    _category = null;
+    _when = _When.any;
+    _customRange = null;
+    _club = null;
+    _clubId = null;
+  });
+
+  String _formatDate(DateTime date) =>
+      '${DiscoveryMock.monthShort(date.month)} ${date.day}';
+
+  String get _rangeText {
+    final range = _range;
+    if (range == null) return DiscoveryMock.anyDate;
+    if (range.start == range.end) {
+      return '${_formatDate(range.start)}, ${range.start.year}';
+    }
+    return '${_formatDate(range.start)} – ${_formatDate(range.end)}, '
+        '${range.end.year}';
   }
 
   Future<void> _pickDateRange() async {
     final selected = await showDateRangePicker(
       context: context,
-      initialDateRange: _dateRange,
-      firstDate: DateTime(2026, 1, 1),
-      lastDate: DateTime(2028, 12, 31),
+      initialDateRange: _range ?? _thisWeek,
+      firstDate: DateTime(_today.year - 1),
+      lastDate: DateTime(_today.year + 3, 12, 31),
     );
-
     if (selected != null && mounted) {
-      setState(() {
-        _dateRange = selected;
+      _change(() {
+        _when = _When.custom;
+        _customRange = DateTimeRange(
+          start: DateUtils.dateOnly(selected.start),
+          end: DateUtils.dateOnly(selected.end),
+        );
       });
     }
   }
 
-  Widget _clubOption(int index) {
-    final selected = _selectedClub == index;
+  Widget _clubOption(String label, Club? club) {
+    final selected = _clubId == club?.clubId;
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedClub = index;
-        });
-      },
+      onTap: () => _change(() {
+        _club = club;
+        _clubId = club?.clubId;
+      }),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 11),
         child: Row(
@@ -92,11 +192,15 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            AppText(
-              DiscoveryMock.clubs[index],
-              13,
-              selected ? FontWeight.w600 : FontWeight.w400,
-              AppColors.text,
+            Expanded(
+              child: AppText(
+                label,
+                13,
+                selected ? FontWeight.w600 : FontWeight.w400,
+                AppColors.text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
         ),
@@ -106,24 +210,31 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final categoryChips = [null, ..._categories];
+    const times = [_When.any, _When.today, _When.week];
     return AppPage(
       title: DiscoveryMock.filterTitle,
       trailing: GestureDetector(
         onTap: _resetFilters,
-        child: const AppText('Reset', 13, FontWeight.w600, AppColors.primary),
+        child: const AppText(
+          DiscoveryMock.reset,
+          13,
+          FontWeight.w600,
+          AppColors.primary,
+        ),
       ),
       padding: const EdgeInsets.fromLTRB(25, 18, 25, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppText(
+          const AppText(
             DiscoveryMock.filterHeading,
             22,
             FontWeight.w700,
             AppColors.text,
           ),
           const SizedBox(height: 7),
-          AppText(
+          const AppText(
             DiscoveryMock.filterDescription,
             13,
             FontWeight.w400,
@@ -131,41 +242,43 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
           ),
           const SizedBox(height: 27),
 
-          AppText('Category', 15, FontWeight.w700, AppColors.text),
+          const AppText(
+            DiscoveryMock.categoryLabel,
+            15,
+            FontWeight.w700,
+            AppColors.text,
+          ),
           const SizedBox(height: 13),
           Wrap(
             spacing: 8,
             runSpacing: 9,
             children: [
-              for (var i = 0; i < DiscoveryMock.filterCategories.length; i++)
+              for (final category in categoryChips)
                 AppChip(
-                  DiscoveryMock.filterCategories[i],
-                  selected: _selectedCategory == i,
-                  onTap: () {
-                    setState(() {
-                      _selectedCategory = i;
-                    });
-                  },
+                  category ?? DiscoveryMock.allCategories,
+                  selected: _category == category,
+                  onTap: () => _change(() => _category = category),
                 ),
             ],
           ),
 
           const SizedBox(height: 25),
 
-          AppText('When', 15, FontWeight.w700, AppColors.text),
+          const AppText(
+            DiscoveryMock.whenLabel,
+            15,
+            FontWeight.w700,
+            AppColors.text,
+          ),
           const SizedBox(height: 13),
           Wrap(
             spacing: 8,
             children: [
-              for (var i = 0; i < DiscoveryMock.filterTimes.length; i++)
+              for (var i = 0; i < times.length; i++)
                 AppChip(
                   DiscoveryMock.filterTimes[i],
-                  selected: _selectedTime == i,
-                  onTap: () {
-                    setState(() {
-                      _selectedTime = i;
-                    });
-                  },
+                  selected: _when == times[i],
+                  onTap: () => _change(() => _when = times[i]),
                 ),
             ],
           ),
@@ -186,7 +299,7 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
                   const SizedBox(width: 11),
                   Expanded(
                     child: AppText(
-                      '${_formatDate(_dateRange.start)} – ${_formatDate(_dateRange.end)}, ${_dateRange.end.year}',
+                      _rangeText,
                       13,
                       FontWeight.w500,
                       AppColors.text,
@@ -204,18 +317,22 @@ class _FilterEventsScreenState extends State<FilterEventsScreen> {
 
           const SizedBox(height: 25),
 
-          AppText('Organized by', 15, FontWeight.w700, AppColors.text),
+          const AppText(
+            DiscoveryMock.organizedBy,
+            15,
+            FontWeight.w700,
+            AppColors.text,
+          ),
           const SizedBox(height: 8),
 
-          for (var i = 0; i < DiscoveryMock.clubs.length; i++) _clubOption(i),
+          _clubOption(DiscoveryMock.allClubs, null),
+          for (final club in _clubs) _clubOption(club.name, club),
 
           const SizedBox(height: 24),
 
           AppButton(
-            DiscoveryMock.showEventsLabel,
-            onPressed: () {
-              Navigator.pushNamed(context, '/search');
-            },
+            _count == null ? '' : DiscoveryMock.showEvents(_count!),
+            onPressed: () => Navigator.pop(context, _filter),
           ),
         ],
       ),
