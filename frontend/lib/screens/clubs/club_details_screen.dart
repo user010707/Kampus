@@ -4,7 +4,9 @@ import '../../data/mock/clubs_mock.dart';
 import '../../data/models/club.dart';
 import '../../data/models/event.dart';
 import '../../services/api_client.dart';
+import '../../routes.dart';
 import '../../services/clubs_api.dart';
+import '../../services/discovery_api.dart';
 import '../../services/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
@@ -78,6 +80,23 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
     }
   }
 
+  /// Students get all of the club's upcoming events on Search results; the
+  /// club's representative gets Manage events instead.
+  void _seeAll(Club club) {
+    final user = Session.user.value;
+    if (user?.role == 'club_representative') {
+      if (user?.clubId == club.clubId) {
+        Navigator.pushNamed(context, Routes.manageEvents);
+      }
+      return;
+    }
+    Navigator.pushNamed(
+      context,
+      Routes.search,
+      arguments: EventFilter(clubId: club.clubId, clubName: club.name),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final club = _club;
@@ -86,9 +105,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
       bottomBar: const StudentNavBar(index: 2),
       // Nothing to show until the club has loaded: no loading state was
       // designed.
-      child: club == null
-          ? const SizedBox.shrink()
-          : _body(context, club),
+      child: club == null ? const SizedBox.shrink() : _body(context, club),
     );
   }
 
@@ -142,11 +159,10 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
           ],
           if (_events.isNotEmpty) ...[
             const SizedBox(height: 18.6),
-            // See all has no page yet, so it does nothing.
             SectionHeader(
               ClubsMock.upcomingEvents,
               action: ClubsMock.seeAll,
-              onAction: () {},
+              onAction: () => _seeAll(club),
             ),
             for (final event in _events) ...[
               const SizedBox(height: 18.4),

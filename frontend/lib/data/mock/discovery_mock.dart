@@ -38,6 +38,12 @@ abstract final class DiscoveryMock {
 
   static const searchResultsTitle = 'Find your next event';
 
+  // Saved events: not designed, so page 9's layout without search.
+  static const savedTitle = 'Saved events';
+  static const savedHeading = 'Your saved events';
+  static const savedEmptyTitle = 'Nothing saved yet.';
+  static const savedEmptyBody = 'Tap the heart on an event to keep it here.';
+
   /// Results for “Innovation”, or Upcoming events with no search.
   static String resultsHeading(String search) => search.trim().isEmpty
       ? 'Upcoming events'
@@ -92,6 +98,7 @@ abstract final class DiscoveryMock {
 
   static const eventDetailsTitle = 'Event details';
   static const freeEntry = 'Free entry';
+  static const paidEntry = 'Paid entry';
 
   /// The heading above the description. The design's heading was written for
   /// one event, so events show this instead.

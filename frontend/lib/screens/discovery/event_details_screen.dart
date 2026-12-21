@@ -24,6 +24,8 @@ class EventDetailsScreen extends StatefulWidget {
 class _EventDetailsScreenState extends State<EventDetailsScreen> {
   Event? _event;
   bool _sending = false;
+  bool _saving = false;
+  bool _saved = false;
 
   @override
   void initState() {
@@ -43,7 +45,12 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     if (eventId == null) return;
     try {
       final event = await DiscoveryApi.event(eventId);
-      if (mounted) setState(() => _event = event);
+      if (mounted) {
+        setState(() {
+          _event = event;
+          _saved = event.isSaved;
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message);
     }
@@ -74,28 +81,45 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     }
   }
 
-  Widget _tag(String text, Color fill, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-    decoration: BoxDecoration(
-      color: fill,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: AppText(text, 11, FontWeight.w600, color),
-  );
-
-  Widget _infoRow(String icon, String text, FontWeight weight) => Row(
-    children: [
-      AppIcon(icon, size: 19, color: AppColors.primary),
-      const SizedBox(width: 12),
-      Expanded(child: AppText(text, 12, weight, AppColors.text)),
-    ],
-  );
+  /// The heart in the header: `POST` or `DELETE /events/<id>/save`.
+  Future<void> _toggleSaved(Event event) async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      final saved = await DiscoveryApi.save(event.eventId, saved: !_saved);
+      if (mounted) setState(() => _saved = saved);
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      _saving = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final event = _event;
     return AppPage(
       title: DiscoveryMock.eventDetailsTitle,
+      trailing: event == null
+          ? null
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _toggleSaved(event),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: _saved
+                    ? const Icon(
+                        Icons.favorite,
+                        size: 15,
+                        color: AppColors.primary,
+                      )
+                    : const AppIcon(
+                        'heart_small',
+                        size: 15,
+                        color: AppColors.primary,
+                      ),
+              ),
+            ),
       padding: const EdgeInsets.fromLTRB(25, 12, 25, 24),
       child: event == null ? const SizedBox.shrink() : _details(event),
     );
@@ -107,77 +131,86 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Event image
         ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: Image.asset(
             'assets/images/${DiscoveryMock.covers.first}',
             width: double.infinity,
-            height: 205,
+            height: 175,
             fit: BoxFit.cover,
           ),
         ),
-
-        if (event.category != null || event.isFree) ...[
-          const SizedBox(height: 18),
-          Wrap(
-            spacing: 9,
-            children: [
-              if (event.category != null)
-                _tag(event.category!, AppColors.primaryTint, AppColors.primary),
-              if (event.isFree)
-                _tag(
-                  DiscoveryMock.freeEntry,
-                  AppColors.success.withValues(alpha: 0.10),
-                  AppColors.success,
-                ),
-            ],
-          ),
-        ],
-
-        const SizedBox(height: 14),
-
-        AppText(event.title, 27, FontWeight.w700, AppColors.text),
-
+        const SizedBox(height: 16),
+        // As drawn: the category is a selected chip, the price a plain one.
+        Wrap(
+          spacing: 9,
+          children: [
+            if (event.category != null)
+              AppChip(event.category!, selected: true, onTap: () {}),
+            AppChip(
+              event.isFree ? DiscoveryMock.freeEntry : DiscoveryMock.paidEntry,
+              selected: false,
+              onTap: () {},
+            ),
+          ],
+        ),
         const SizedBox(height: 18),
-
-        // Event information
+        AppText(
+          event.title,
+          27,
+          FontWeight.w700,
+          AppColors.text,
+          lineHeight: 35,
+        ),
+        const SizedBox(height: 20),
         AppCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.fromLTRB(17, 14, 14, 14),
+          child: Row(
             children: [
-              _infoRow(
-                'calendar',
-                formatEventSpan(event.eventDate, event.endDate),
-                FontWeight.w600,
+              const AppIcon('calendar', size: 17, color: AppColors.primary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppText(
+                      formatEventSpan(event.eventDate, event.endDate),
+                      12.5,
+                      FontWeight.w600,
+                      AppColors.text,
+                    ),
+                    if (event.location != null) ...[
+                      const SizedBox(height: 5),
+                      AppText(
+                        event.location!,
+                        11,
+                        FontWeight.w400,
+                        AppColors.textMuted,
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              if (event.location != null) ...[
-                const SizedBox(height: 14),
-                _infoRow('ticket', event.location!, FontWeight.w500),
-              ],
             ],
           ),
         ),
-
         if (description.isNotEmpty) ...[
-          const SizedBox(height: 23),
+          const SizedBox(height: 22),
           const AppText(
             DiscoveryMock.aboutHeading,
-            18,
-            FontWeight.w700,
+            17,
+            FontWeight.w600,
             AppColors.text,
           ),
-          const SizedBox(height: 9),
+          const SizedBox(height: 12),
           AppText(
             description,
             13,
             FontWeight.w400,
             AppColors.textMuted,
-            lineHeight: 13 * 1.6,
+            lineHeight: 20,
           ),
         ],
-
         const SizedBox(height: 20),
 
         // Club information
@@ -192,11 +225,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
             child: Row(
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 45,
+                  height: 45,
                   decoration: BoxDecoration(
                     color: AppColors.primaryTint,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Center(
                     child: AppIcon(
@@ -213,8 +246,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                     children: [
                       AppText(
                         event.clubName,
-                        13,
-                        FontWeight.w700,
+                        14,
+                        FontWeight.w600,
                         AppColors.text,
                       ),
                       const SizedBox(height: 4),
@@ -232,7 +265,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 ),
                 const AppIcon(
                   'chevron_right',
-                  size: 18,
+                  size: 9,
+                  height: 13,
                   color: AppColors.iconMuted,
                 ),
               ],
@@ -240,7 +274,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
           ),
         ),
 
-        const SizedBox(height: 22),
+        const SizedBox(height: 17),
 
         AppButton(
           event.isRegistered

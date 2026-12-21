@@ -44,6 +44,7 @@ abstract final class Routes {
   static const resetPassword = '/reset-password';
   static const discover = '/discover';
   static const search = '/search';
+  static const savedEvents = '/saved';
   static const filter = '/filter';
   static const event = '/event';
   static const myEvents = '/my-events';
@@ -80,6 +81,7 @@ final Map<String, WidgetBuilder> appRoutes = {
   Routes.resetPassword: (_) => const ResetPasswordScreen(),
   Routes.discover: (_) => const DiscoverScreen(),
   Routes.search: (_) => const SearchResultsScreen(),
+  Routes.savedEvents: (_) => const SearchResultsScreen(saved: true),
   Routes.filter: (_) => const FilterEventsScreen(),
   Routes.event: (_) => const EventDetailsScreen(),
   Routes.myEvents: (_) => const MyEventsScreen(),

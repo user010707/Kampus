@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -13,8 +13,13 @@ import '../../widgets/messages.dart';
 
 /// Page 9. Loads `GET /events` with what is typed, the chip, and the choices
 /// made on Filter events. Can be opened with an [EventFilter] argument.
+///
+/// With [saved], it lists `GET /events/saved` instead (Profile's "Saved
+/// events"), with no search field or chips.
 class SearchResultsScreen extends StatefulWidget {
-  const SearchResultsScreen({super.key});
+  const SearchResultsScreen({super.key, this.saved = false});
+
+  final bool saved;
 
   @override
   State<SearchResultsScreen> createState() => _SearchResultsScreenState();
@@ -67,7 +72,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
   Future<void> _reload() async {
     final load = ++_load;
     try {
-      final events = await DiscoveryApi.events(_effectiveFilter);
+      final events = widget.saved
+          ? await DiscoveryApi.saved()
+          : await DiscoveryApi.events(_effectiveFilter);
       if (mounted && load == _load) setState(() => _events = events);
     } on ApiException catch (e) {
       if (mounted && load == _load) showMessage(context, e.message);
@@ -109,40 +116,47 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
   @override
   Widget build(BuildContext context) {
     final events = _events;
+    final saved = widget.saved;
     return AppPage(
-      title: DiscoveryMock.searchResultsTitle,
+      title: saved
+          ? DiscoveryMock.savedTitle
+          : DiscoveryMock.searchResultsTitle,
       padding: const EdgeInsets.fromLTRB(25, 12, 25, 24),
-      bottomBar: const StudentNavBar(index: 0),
+      bottomBar: StudentNavBar(index: saved ? 3 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppSearchField(
-            key: ValueKey(_fieldVersion),
-            initialValue: _filter.search,
-            hint: DiscoveryMock.searchHint,
-            showFilter: true,
-            onFilterTap: _openFilter,
-            onChanged: _onSearchChanged,
-          ),
-          const SizedBox(height: 17),
-          Wrap(
-            spacing: 9,
-            children: [
-              for (var i = 0; i < DiscoveryMock.searchCategories.length; i++)
-                AppChip(
-                  DiscoveryMock.searchCategories[i],
-                  selected: _selectedCategory == i,
-                  onTap: () => _selectChip(i),
-                ),
-            ],
-          ),
+          if (!saved) ...[
+            AppSearchField(
+              key: ValueKey(_fieldVersion),
+              initialValue: _filter.search,
+              hint: DiscoveryMock.searchHint,
+              showFilter: true,
+              onFilterTap: _openFilter,
+              onChanged: _onSearchChanged,
+            ),
+            const SizedBox(height: 17),
+            Wrap(
+              spacing: 9,
+              children: [
+                for (var i = 0; i < DiscoveryMock.searchCategories.length; i++)
+                  AppChip(
+                    DiscoveryMock.searchCategories[i],
+                    selected: _selectedCategory == i,
+                    onTap: () => _selectChip(i),
+                  ),
+              ],
+            ),
+          ],
           if (events != null) ...[
-            const SizedBox(height: 25),
+            SizedBox(height: saved ? 8 : 25),
             Row(
               children: [
                 Expanded(
                   child: AppText(
-                    DiscoveryMock.resultsHeading(_filter.search),
+                    saved
+                        ? DiscoveryMock.savedHeading
+                        : DiscoveryMock.resultsHeading(_filter.search),
                     15,
                     FontWeight.w700,
                     AppColors.text,
@@ -174,10 +188,16 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
               const SizedBox(height: 13),
             ],
             const SizedBox(height: 12),
-            const InfoBanner(
-              title: DiscoveryMock.curiosityBannerTitle,
-              body: DiscoveryMock.curiosityBannerBody,
-            ),
+            if (saved && events.isEmpty)
+              const InfoBanner(
+                title: DiscoveryMock.savedEmptyTitle,
+                body: DiscoveryMock.savedEmptyBody,
+              )
+            else
+              const InfoBanner(
+                title: DiscoveryMock.curiosityBannerTitle,
+                body: DiscoveryMock.curiosityBannerBody,
+              ),
           ],
         ],
       ),
