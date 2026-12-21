@@ -15,6 +15,107 @@ class FakeBackend {
   static const resetToken = 'abc123';
   bool expireTokens = false;
 
+  /// Events of club 2, in the shape of the contract's `event` object.
+  final events = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> addEvent(
+    String title, {
+    String status = 'published',
+    int registered = 0,
+    int? capacity,
+    String eventDate = '2027-01-10T10:00:00',
+    String? endDate = '2027-01-10T16:00:00',
+    String? category = 'Technology',
+    String? location,
+    String? description,
+  }) {
+    final event = <String, dynamic>{
+      'event_id': events.length + 1,
+      'club_id': 2,
+      'club_name': 'Innovation Society',
+      'category_id': category == null ? null : 1,
+      'category': category,
+      'title': title,
+      'description': description,
+      'event_date': eventDate,
+      'end_date': endDate,
+      'location': location,
+      'capacity': capacity,
+      'registered_count': registered,
+      'spots_left': capacity == null ? null : capacity - registered,
+      'price': 0,
+      'is_free': true,
+      'status': status,
+      'is_saved': false,
+      'is_registered': false,
+      'registration_id': null,
+    };
+    events.add(event);
+    return event;
+  }
+
+  Map<String, dynamic>? _findEvent(String id) {
+    for (final event in events) {
+      if (event['event_id'] == int.parse(id)) return event;
+    }
+    return null;
+  }
+
+  /// Endpoints 17 to 21. Null when [path] is not one of them.
+  http.Response? _events(
+    String method,
+    String path,
+    Map<String, String> query,
+    Map<String, dynamic> body,
+  ) {
+    if (method == 'GET' && path == '/categories') {
+      return _json([
+        for (final (i, name) in ['Technology', 'Arts', 'Social'].indexed)
+          {'category_id': i + 1, 'name': name},
+      ]);
+    }
+    if (method == 'GET' && RegExp(r'^/clubs/2/events$').hasMatch(path)) {
+      final wanted = switch (query['status'] ?? 'published') {
+        'past' => 'completed',
+        final other => other,
+      };
+      return _json(events.where((e) => e['status'] == wanted).toList());
+    }
+    if (method == 'POST' && path == '/events') {
+      if ((body['title'] as String? ?? '').isEmpty) {
+        return _json({'error': 'Title is required'}, 400);
+      }
+      final event = addEvent(
+        body['title'] as String,
+        status: body['status'] as String? ?? 'draft',
+        capacity: body['capacity'] as int?,
+        eventDate: body['event_date'] as String,
+        endDate: body['end_date'] as String?,
+        category: body['category'] as String?,
+        location: body['location'] as String?,
+        description: body['description'] as String?,
+      );
+      return _json(event, 201);
+    }
+    final id = RegExp(r'^/events/(\d+)$').firstMatch(path)?.group(1);
+    final event = id == null ? null : _findEvent(id);
+    if (id != null && event == null) {
+      return _json({'error': 'Event not found'}, 404);
+    }
+    if (method == 'PUT' && event != null) {
+      event.addAll(body);
+      return _json(event);
+    }
+    if (method == 'DELETE' && event != null) {
+      event['status'] = 'cancelled';
+      return _json({
+        'message': 'Event deleted',
+        'students_notified': event['registered_count'],
+      });
+    }
+    return null;
+  }
+
   Map<String, dynamic> lastBody() =>
       jsonDecode(requests.last.body) as Map<String, dynamic>;
 
@@ -130,6 +231,13 @@ class FakeBackend {
           'club_updates': true,
         });
     }
+    final eventAnswer = _events(
+      request.method,
+      path,
+      request.url.queryParameters,
+      body,
+    );
+    if (eventAnswer != null) return eventAnswer;
     return _json({'error': 'Not found'}, 404);
   }
 }
