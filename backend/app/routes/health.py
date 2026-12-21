@@ -9,5 +9,6 @@ def health():
     try:
         query("SELECT 1")
         return jsonify({"status": "ok", "database": "connected"})
-    except Exception:
+    except Exception as e:
+        print("HEALTH CHECK ERROR:", repr(e))
         return jsonify({"status": "error", "database": "unreachable"}), 500
